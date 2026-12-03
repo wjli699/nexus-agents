@@ -93,8 +93,12 @@ def test_unresolvable_date_phrase_is_reported(monkeypatch):
 def test_event_list_sorts_by_next_occurrence(monkeypatch, fake_pool):
     _stub_classify(monkeypatch, {"kind": "event", "action": "list"})
     today = date.today()
+    # Anchor the yearly event ~a month out, relative to today. A fixed Dec 1
+    # made this fail every Nov 28 - Dec 1, when Dec 1 *is* sooner than +3 days.
+    soon = today + timedelta(days=30)
+    anniversary = date(soon.year - 1, soon.month, min(soon.day, 28))
     fake_pool(fetch_rows=[
-        {"id": 1, "title": "Anniversary", "event_date": date(today.year - 1, 12, 1),
+        {"id": 1, "title": "Anniversary", "event_date": anniversary,
          "start_time": None, "recurrence": "yearly"},
         {"id": 2, "title": "Dentist", "event_date": today + timedelta(days=3),
          "start_time": None, "recurrence": None},
