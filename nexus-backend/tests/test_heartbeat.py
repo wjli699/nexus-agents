@@ -68,6 +68,30 @@ def test_unfetchable_ticker_is_skipped_not_alerted(monkeypatch, fake_pool):
     assert client.post("/agents/stock/heartbeat", json={}).json()["alert"] is False
 
 
+def test_stale_session_is_named_not_called_today(monkeypatch, fake_pool):
+    # Free-tier quotes are end-of-day: before the close, "latest trading day"
+    # is yesterday. The alert must say which session, not "today".
+    from datetime import date, timedelta
+
+    stale = (date.today() - timedelta(days=7)).isoformat()
+    fake_pool(fetch_rows=[{"ticker": "TSLA"}])
+    q = _quote("-6.2%") | {"07. latest trading day": stale}
+    _stub_market(monkeypatch, {"TSLA": q})
+    text = client.post("/agents/stock/heartbeat", json={}).json()["text"]
+    assert "today" not in text
+    assert text.startswith("TSLA down 6.2% on ")
+
+
+def test_when_label():
+    from datetime import date
+
+    from app.agents.stock import _when
+
+    assert _when(date(2026, 11, 30), today=date(2026, 11, 30)) == "today"
+    assert _when(date(2026, 11, 30), today=date(2026, 12, 1)) == "on Mon Nov 30"
+    assert _when(None, today=date(2026, 12, 1)) == "today"
+
+
 def test_empty_body_allowed(monkeypatch, fake_pool):
     fake_pool(fetch_rows=[])
     _stub_market(monkeypatch, {})

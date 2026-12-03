@@ -9,8 +9,15 @@ scan the watchlist for big daily moves, deterministically. No LLM.
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
 from .. import db, llm, market
 from ..config import get_settings
+
+# US equity sessions are dated in Eastern time; Alpha Vantage's
+# "07. latest trading day" uses the same calendar.
+_MARKET_TZ = ZoneInfo("America/New_York")
 
 _USAGE = "Try: check AAPL / add AAPL / remove AAPL / list"
 
@@ -104,18 +111,40 @@ async def heartbeat(threshold_pct: float | None = None) -> dict:
     rows = await db.get_pool().fetch("SELECT ticker FROM watchlist ORDER BY ticker")
 
     movers: list[tuple[str, float]] = []
+    session: date | None = None
     for row in rows:
         ticker = row["ticker"]
         quote = await market.global_quote(ticker)
         pct = _parse_pct(quote.get("10. change percent")) if quote else None
         if pct is not None and abs(pct) >= threshold:
             movers.append((ticker, pct))
+            session = max(filter(None, (session, _parse_day(quote))), default=None)
 
     if not movers:
         return {"alert": False}
 
     movers.sort(key=lambda m: abs(m[1]), reverse=True)
-    return {"alert": True, "text": _format_movers(movers)}
+    return {"alert": True, "text": _format_movers(movers, _when(session))}
+
+
+def _parse_day(quote: dict) -> date | None:
+    try:
+        return date.fromisoformat(quote.get("07. latest trading day", ""))
+    except ValueError:
+        return None
+
+
+def _when(session: date | None, today: date | None = None) -> str:
+    """'today' only when the quote really is today's session.
+
+    The free Alpha Vantage tier serves end-of-day quotes, so before the close
+    "latest trading day" is the previous session. Labelling that "today" is
+    what made alerts look a day late — name the session date instead.
+    """
+    today = today or datetime.now(_MARKET_TZ).date()
+    if session is None or session == today:
+        return "today"
+    return f"on {session.strftime('%a %b')} {session.day}"
 
 
 def _parse_pct(raw: str | None) -> float | None:
@@ -127,10 +156,10 @@ def _parse_pct(raw: str | None) -> float | None:
         return None
 
 
-def _format_movers(movers: list[tuple[str, float]]) -> str:
+def _format_movers(movers: list[tuple[str, float]], when: str = "today") -> str:
     if len(movers) == 1:
         ticker, pct = movers[0]
         direction = "up" if pct > 0 else "down"
-        return f"{ticker} {direction} {abs(pct):.1f}% today — biggest move on your watchlist."
+        return f"{ticker} {direction} {abs(pct):.1f}% {when} — biggest move on your watchlist."
     lines = "\n".join(f"{ticker}  {pct:+.1f}%" for ticker, pct in movers)
-    return f"Watchlist movers today:\n{lines}"
+    return f"Watchlist movers {when}:\n{lines}"
