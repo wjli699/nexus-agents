@@ -36,7 +36,14 @@ Cron trigger  →  HTTP Request  →  IF (alert == true)  →  Telegram send
      `@userinfobot` on Telegram, or open any past execution of the command
      workflow and read `message.chat.id`.
 4. Open the **Schedule** node to adjust cadence if you want (default:
-   `30 12 * * 1-5` — 12:30 on weekdays, in `GENERIC_TIMEZONE`).
+   `0 14 * * 1-5` — 14:00 on weekdays in `GENERIC_TIMEZONE`, i.e. an hour
+   after the 13:00 PT / 16:00 ET close). **Run it after the close.** The free
+   Alpha Vantage tier serves end-of-day quotes, so before the close
+   `GLOBAL_QUOTE` still returns the *previous* session. The old 12:30
+   default reported yesterday's move every day. The alert text now names
+   the session date whenever the quote isn't today's, so a stale quote is
+   labelled honestly instead of being called "today". If your
+   `GENERIC_TIMEZONE` isn't Pacific, shift the hour to match.
 5. **Publish**.
 
 ### Alpha Vantage rate limit — pick the schedule accordingly
@@ -85,7 +92,7 @@ Every agent gets the same shape — only the endpoint and schedule change:
 
 | Agent | Endpoint | Cron | Notable-when | Status |
 |---|---|---|---|---|
-| stock | `/agents/stock/heartbeat` | midday weekdays | ticker moved ≥5% | ✅ M2 |
+| stock | `/agents/stock/heartbeat` | weekdays after close | ticker moved ≥5% | ✅ M2 |
 | family | `/agents/family/heartbeat` | daily 07:00 | event today / task due | ✅ M3 |
 | project | `/agents/project/heartbeat` | weekly | stale, or cadence hit | M4 |
 

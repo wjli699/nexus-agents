@@ -5,7 +5,7 @@
       "parameters": {
         "rule": {
           "interval": [
-            { "field": "cronExpression", "expression": "30 12 * * 1-5" }
+            { "field": "cronExpression", "expression": "0 14 * * 1-5" }
           ]
         }
       },
@@ -13,7 +13,7 @@
       "typeVersion": 1.2,
       "position": [0, 0],
       "id": "cc000001-0000-4000-8000-000000000001",
-      "name": "Schedule (weekdays 12:30, tz from GENERIC_TIMEZONE)"
+      "name": "Schedule (weekdays 14:00 PT, after close)"
     },
     {
       "parameters": {
@@ -67,7 +67,7 @@
     }
   ],
   "connections": {
-    "Schedule (weekdays 12:30, tz from GENERIC_TIMEZONE)": {
+    "Schedule (weekdays 14:00 PT, after close)": {
       "main": [[{ "node": "Call heartbeat", "type": "main", "index": 0 }]]
     },
     "Call heartbeat": {
