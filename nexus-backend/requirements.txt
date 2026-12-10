@@ -7,3 +7,5 @@ httpx~=0.27
 pydantic-settings~=2.6
 python-dateutil~=2.9
 tzdata>=2024.1            # zoneinfo data; python:*-slim images ship without it
+croniter>=6.0,<7          # scheduler (H1): cron expressions, tz/DST-aware
+pyyaml>=6.0,<7            # scheduler (H1): config/schedule.yaml

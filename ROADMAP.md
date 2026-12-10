@@ -220,20 +220,25 @@ switching `urllib` for `httpx` and threads for asyncio.
 Goal: one in-process scheduler that runs *any* job, not one per agent.
 Pulled forward from M4's `app/scheduler.py` item, generalized.
 
-- [ ] `app/scheduler.py`: asyncio, cron expressions, per-job timezone,
+- [x] `app/scheduler.py`: asyncio, cron expressions, per-job timezone,
       no overlapping runs of the same job, misfire policy (skip runs missed
       while the backend was down; never burst-replay them)
-- [ ] Job = target + gate + delivery. Targets: an **internal function**
-      (existing `stock.heartbeat`, `family.heartbeat`, calendar import) or
-      an **app report** (`app` + `report` from its manifest, once H2 exists).
-      The gate is the `{alert, text}` contract: send only when `alert` is true
-- [ ] Jobs in `config/schedule.yaml` first; a `scheduled_jobs` table plus
-      chat commands (`/jobs`, pause/resume) later
-- [ ] Run history: `job_runs` (started, finished, status, alerted, error)
-      plus a `/jobs` status reply; a failing job notifies the owner once, not every run
-- [ ] Move the stock heartbeat (14:00 PT weekdays), family digest (07:00) and
-      calendar import onto it, then delete those n8n workflows
-- [ ] Tests: cron/timezone edge cases (DST), misfire skip, gate on/off
+- [x] Job = target + gate + delivery. Targets: an **internal function**
+      (`stock.heartbeat`, `family.heartbeat`) or an **http** endpoint (any
+      app report URL + bearer token). `app_report` (resolved from a manifest)
+      comes with H2. The gate is the `{alert, text}` contract
+- [x] Jobs in `config/schedule.yaml` (`docs/SCHEDULER.md`)
+- [ ] Jobs in a `scheduled_jobs` table plus chat commands (`/jobs`, pause/resume)
+- [x] Failing job notifies the owner once, and once on recovery; in-memory
+      status at `GET /scheduler/jobs`, manual run at `POST /scheduler/jobs/{name}/run`
+- [ ] Persistent run history (`job_runs` table)
+- [x] Delivery via Telegram `sendMessage` without taking over the webhook
+      (`TELEGRAM_GATEWAY_ENABLED=false`), so the scheduler works while n8n receives
+- [ ] (Optional, owner: n8n stays until it must go) switch the stock/family
+      heartbeats from n8n to the shipped, disabled `stock-movers` /
+      `family-digest` jobs. The calendar import stays in n8n (Google login, see M4.6)
+- [x] Tests: cron/timezone edge cases (DST), misfire skip, overlap, gate,
+      failure/recovery notices, http target, endpoints (28 tests)
 
 ## Milestone H2: App registry, manifest v1, push
 Goal: a standalone app built to `docs/APP-INTEGRATION-GUIDE.md` connects

@@ -1,0 +1,36 @@
+# Nexus scheduler jobs (ROADMAP H1). See docs/SCHEDULER.md.
+#
+# Each job: cron (5 fields, in `tz`) → target → only {alert: true} is sent.
+# Edit, then: docker compose restart nexus-backend
+#
+# The stock/family jobs below ship DISABLED because n8n still runs the same
+# heartbeats (workflows/stock-heartbeat.json, family-heartbeat.json).
+# Enabling both would send every alert twice. To move one off n8n:
+# unpublish the n8n workflow first, then set enabled: true here.
+
+jobs:
+  - name: stock-movers
+    cron: "0 14 * * 1-5"          # 14:00 PT weekdays, after the close
+    tz: America/Los_Angeles
+    target: {type: internal, name: stock.heartbeat}
+    enabled: false
+
+  - name: family-digest
+    cron: "0 7 * * *"
+    tz: America/Los_Angeles
+    target: {type: internal, name: family.heartbeat}
+    enabled: false
+
+  # A standalone app's report endpoint (docs/APP-INTEGRATION-GUIDE.md §5).
+  # H2 will add `type: app_report` resolved from the app's manifest; until
+  # then point at the URL directly.
+  # - name: tradewatch-daily
+  #   cron: "15 13 * * 1-5"
+  #   tz: America/Los_Angeles
+  #   target:
+  #     type: http
+  #     method: POST
+  #     url: http://host.docker.internal:8100/api/reports/daily
+  #     token_env: TRADEWATCH_APP_TOKEN
+  #   timeout_s: 30
+  #   enabled: true
