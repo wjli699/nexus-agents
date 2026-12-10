@@ -7,15 +7,27 @@ everything real (classify prompts, SQL, external API calls) lives here.
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
-from . import db
+from . import db, scheduler
 from .config import get_settings
+from .notify import default_notifier
 from .routers import family, root, stock
+from .routers import scheduler as scheduler_router
 from .telegram import TelegramGateway
 
 log = logging.getLogger(__name__)
+
+
+async def _cancel(task: asyncio.Task | None) -> None:
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 @asynccontextmanager
@@ -23,21 +35,29 @@ async def lifespan(app: FastAPI):
     await db.connect()
     settings = get_settings()
     gateway = None
-    task = None
-    if settings.telegram_bot_token:
+    gateway_task = None
+    if settings.telegram_bot_token and settings.telegram_gateway_enabled:
         gateway = TelegramGateway(settings.telegram_bot_token, settings.telegram_owner_id)
-        task = asyncio.create_task(gateway.run())
+        gateway_task = asyncio.create_task(gateway.run())
     else:
-        log.info("TELEGRAM_BOT_TOKEN unset — native gateway off, n8n stays the trigger layer")
+        log.info("native Telegram gateway off — n8n stays the inbound trigger layer")
+
+    sched = None
+    sched_task = None
+    if settings.scheduler_enabled:
+        sched = scheduler.Scheduler(
+            scheduler.load_jobs(Path(settings.schedule_file)), default_notifier()
+        )
+        scheduler.set_instance(sched)
+        sched_task = asyncio.create_task(sched.run())
     try:
         yield
     finally:
-        if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        await _cancel(sched_task)
+        if sched:
+            await sched.aclose()
+            scheduler.set_instance(None)
+        await _cancel(gateway_task)
         if gateway:
             await gateway.aclose()
         await db.disconnect()
@@ -47,6 +67,7 @@ app = FastAPI(title="nexus-backend", version="0.1.0", lifespan=lifespan)
 app.include_router(root.router)
 app.include_router(stock.router)
 app.include_router(family.router)
+app.include_router(scheduler_router.router)
 
 
 @app.get("/health")

@@ -41,6 +41,17 @@ class Settings(BaseSettings):
     # once you've done the cutover (deactivate agent-slim in n8n, the token
     # has exactly one consumer: docs in ROADMAP.md M4).
     telegram_bot_token: str = ""
+    # The token is also used to *send* scheduler alerts (sendMessage doesn't
+    # compete with n8n's webhook). Set this false to send with the token while
+    # n8n keeps receiving: the native gateway (getUpdates + deleteWebhook)
+    # then stays off.
+    telegram_gateway_enabled: bool = True
+
+    # --- Scheduler (H1) ---
+    scheduler_enabled: bool = True
+    # Relative to the process working directory (/app in the container).
+    # Missing file = no jobs.
+    schedule_file: str = "config/schedule.yaml"
 
     # --- Heartbeats ---
     # Stock (M2): a watchlist ticker moving at least this many percent (up or
