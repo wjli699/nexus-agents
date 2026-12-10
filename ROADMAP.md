@@ -44,6 +44,18 @@ execution (`CLAUDE.md` decisions 3 and 4's "avoided their 'tool execution
 has full user permissions' pattern"). Lead the alpha's messaging with
 that, not with ease-of-setup alone.
 
+**Architecture direction (owner decision, 2026-12-10): Nexus is a hub, and
+apps are standalone.** Nexus owns channels (Telegram, later desktop), the
+LLM router, a **generic scheduler** and push (`/notify`). Domain features
+are built as **standalone web apps**, each with its own UI, data and
+milestones, and connected through a declared manifest:
+[`docs/APP-INTEGRATION-GUIDE.md`](docs/APP-INTEGRATION-GUIDE.md). The
+existing in-hub stock and family agents stay as they are and retire only when a
+standalone app replaces them; no rewrite now. First standalone app:
+[`docs/apps/TRADEWATCH-PLAN.md`](docs/apps/TRADEWATCH-PLAN.md) (separate
+repo, milestones T0–T7). Hub work is **H1–H2** below. This extends M4.5's
+host-app registration from read-only commands to reads, writes, reports and push.
+
 **Explicitly out of scope for alpha** (don't let these creep back in):
 Project agent, News agent, multi-user/family-shared permissions, trip
 planner, packaged Windows/Mac installer, a hosted/managed offering. All
@@ -204,6 +216,48 @@ switching `urllib` for `httpx` and threads for asyncio.
 - [ ] (Optional, later) move the family "confirm N / skip N" flow onto
       buttons now that a button pipeline exists
 
+## Milestone H1: Generic scheduler (replaces the n8n cron triggers)
+Goal: one in-process scheduler that runs *any* job, not one per agent.
+Pulled forward from M4's `app/scheduler.py` item, generalized.
+
+- [ ] `app/scheduler.py`: asyncio, cron expressions, per-job timezone,
+      no overlapping runs of the same job, misfire policy (skip runs missed
+      while the backend was down; never burst-replay them)
+- [ ] Job = target + gate + delivery. Targets: an **internal function**
+      (existing `stock.heartbeat`, `family.heartbeat`, calendar import) or
+      an **app report** (`app` + `report` from its manifest, once H2 exists).
+      The gate is the `{alert, text}` contract: send only when `alert` is true
+- [ ] Jobs in `config/schedule.yaml` first; a `scheduled_jobs` table plus
+      chat commands (`/jobs`, pause/resume) later
+- [ ] Run history: `job_runs` (started, finished, status, alerted, error)
+      plus a `/jobs` status reply; a failing job notifies the owner once, not every run
+- [ ] Move the stock heartbeat (14:00 PT weekdays), family digest (07:00) and
+      calendar import onto it, then delete those n8n workflows
+- [ ] Tests: cron/timezone edge cases (DST), misfire skip, gate on/off
+
+## Milestone H2: App registry, manifest v1, push
+Goal: a standalone app built to `docs/APP-INTEGRATION-GUIDE.md` connects
+with a config entry, with no nexus-backend commit. Supersedes the narrower
+read-only registry items in M4.5 (portfolio becomes one consumer).
+
+- [ ] `config/apps.yaml` loader; fetch and validate each app's
+      `/nexus/manifest` at startup and on `/reload`; per-app bearer tokens
+- [ ] Router: two-stage classification (built-in agents + registered apps
+      by description/examples → command + typed args); `date` args resolved
+      by `app/dates.py`, never the LLM
+- [ ] Generic command adapter: build the HTTP call from the manifest, map the
+      response `text` / `buttons` / errors to Telegram, 10 s timeout
+- [ ] Generic confirm flow: `X-Nexus-Dry-Run` preview → Confirm/Cancel
+      buttons → real call with `Idempotency-Key`; 10-minute expiry
+- [ ] Buttons: callback → the declared (or `hidden`) command on the same app only
+- [ ] `POST /notify`: per-app token, `priority`, 24 h `dedup_key`, rate limit
+      (30/h/app default), audit row per notification
+- [ ] `/status` (health of every registered app), `/help` (every app's commands)
+- [ ] A reference "hello" app in `examples/hello-app/` that passes the
+      guide's contract test; it's the template for new apps
+- [ ] Docs: JOURNAL note on `host.docker.internal` + `extra_hosts` for
+      host-run apps on Linux
+
 ## Milestone 4.5: Portfolio agent + host-app registration
 Owner-only; see the true-north exception above and `docs/PORTFOLIO-MERGE.md`.
 Retires the Mac launchd orchestrator, whose bot went silent whenever the
@@ -287,6 +341,12 @@ its read commands, done. See `CLAUDE.md`'s PORTFOLIO-MERGE revision notes.
 
 ## Milestone 4.6: Leave n8n, part 2 — Google imports + decommission
 The hardest part to leave n8n, so it is deliberately last.
+
+> **2026-12-10:** under the hub/app direction, the Google login belongs to
+> whichever app owns family/calendar data, not the hub. Deferred: n8n keeps
+> running only the two Google import workflows until a standalone family
+> app (or this milestone) replaces them. Everything else leaves n8n via M4
+> cutover + H1.
 
 - [ ] Move the Calendar and Gmail imports into the backend: Google API
       client plus OAuth token storage (the n8n credential store goes away,
@@ -386,6 +446,16 @@ Generalized from the old "Home Project Tracker" — any big multi-step effort
 - [ ] Heartbeat: scheduled digest delivery
 
 ## Backlog / Not Scheduled
+- [ ] **Trade Watch** standalone app: own repo, own milestones T0–T7, see
+      `docs/apps/TRADEWATCH-PLAN.md`. Connects through H2. Retires the
+      in-hub stock agent once it covers `check/add/remove/list` + heartbeat
+- [ ] **Edge LLM track: Qwen4-35B-A3B on the Qualcomm IQ9 (`aimiq9`).**
+      Separate workstream (own branch/session), integrated only via
+      `LLM_BASE_URL`. Needs an OpenAI-compatible mode in `app/llm.py`
+      (llama.cpp's `llama-server` doesn't speak Ollama's `/api/generate`).
+      Phase 1: llama.cpp CPU/Adreno GPU (OpenCL) at Q4. Phase 2 (optional):
+      Hexagon NPU via QNN/Genie. Re-run the router/date accuracy probes
+      before switching the default
 - [ ] Trip planner (see separate MVP brief — likely needs LangGraph-style
       multi-step research, different shape from the other agents; treat as
       its own track, not a milestone in this sequence)

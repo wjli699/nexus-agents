@@ -104,6 +104,14 @@ Full architecture rationale, roadmap, and API spec are in this repo:
      generalize past portfolio: it's the mechanism for "many small local
      apps," not a portfolio-specific shortcut. See ROADMAP.md M4.5.
 
+8. **Nexus is a hub; new features are standalone apps (2026-12-10).**
+   The hub owns channels, routing, a generic scheduler and `/notify`. New
+   domain features are standalone web apps built to
+   `docs/APP-INTEGRATION-GUIDE.md` and connected by manifest (ROADMAP H1–H2).
+   Don't add new domain agents inside nexus-backend, and don't rewrite the
+   existing stock/family agents. They retire when a standalone app replaces
+   them. First app: `docs/apps/TRADEWATCH-PLAN.md`.
+
 ## Known gotchas (see docs/JOURNAL.md for full detail)
 
 - Local reasoning models (Qwen3) put JSON in the `thinking` field unless
