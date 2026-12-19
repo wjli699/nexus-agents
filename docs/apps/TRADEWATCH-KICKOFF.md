@@ -9,7 +9,12 @@ not inside nexus-agents. This page covers setup and the first prompt.
 
 ```bash
 cd ~/work/repo
-gh repo create wjli699/tradewatch --private --clone --add-readme
+gh auth switch -u wjli699          # gh holds several accounts; make sure this one is active
+gh repo create wjli699/tradewatch --private --add-readme
+# Clone over HTTPS, not gh's default SSH: the SSH key on this Mac belongs to
+# atriva-ai and is denied. The -c flags persist into the repo, so push works too.
+git clone -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+  https://github.com/wjli699/tradewatch.git
 cd tradewatch
 mkdir -p docs
 curl -fsSL -H "Authorization: token $(gh auth token)" \
