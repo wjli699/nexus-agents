@@ -9,6 +9,7 @@ import asyncio
 import pytest
 
 from app import dispatch, telegram
+from app.adapter import Reply
 
 
 class FakeResponse:
@@ -70,9 +71,10 @@ def test_open_when_owner_unset():
 
 
 def test_handle_message_dispatches_and_replies(monkeypatch, gateway):
-    async def fake_process(message):
+    async def fake_process(message, caller=None):
         assert message == "list"
-        return "your watchlist is empty"
+        assert caller.user == "111" and caller.channel == "telegram"
+        return Reply("your watchlist is empty")
 
     monkeypatch.setattr(dispatch, "process_message", fake_process)
     asyncio.run(
@@ -87,7 +89,7 @@ def test_handle_message_dispatches_and_replies(monkeypatch, gateway):
 
 
 def test_handle_message_rejects_a_stranger(monkeypatch, gateway):
-    async def boom(message):
+    async def boom(message, caller=None):
         raise AssertionError("process_message must not run for a rejected sender")
 
     monkeypatch.setattr(dispatch, "process_message", boom)
@@ -159,10 +161,16 @@ def test_handle_callback_rejects_a_stranger_but_still_answers(gateway):
     assert len(answers) == 1
 
 
-def test_send_message_uses_html_parse_mode(gateway):
-    asyncio.run(gateway.send_message(1, "<b>hi</b>"))
+def test_send_message_is_plain_text_by_default(gateway):
+    # Agent/app text isn't HTML; "<" or "&" must not get the message rejected.
+    asyncio.run(gateway.send_message(1, "AT&T < 30"))
     call = gateway._client.calls[0]
-    assert call[2]["json"] == {"chat_id": 1, "text": "<b>hi</b>", "parse_mode": "HTML"}
+    assert call[2]["json"] == {"chat_id": 1, "text": "AT&T < 30"}
+
+
+def test_send_message_parse_mode_is_opt_in(gateway):
+    asyncio.run(gateway.send_message(1, "<b>hi</b>", parse_mode="HTML"))
+    assert gateway._client.calls[0][2]["json"]["parse_mode"] == "HTML"
 
 
 def test_delete_webhook_calls_the_right_method(gateway):

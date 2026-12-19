@@ -245,22 +245,28 @@ Goal: a standalone app built to `docs/APP-INTEGRATION-GUIDE.md` connects
 with a config entry, with no nexus-backend commit. Supersedes the narrower
 read-only registry items in M4.5 (portfolio becomes one consumer).
 
-- [ ] `config/apps.yaml` loader; fetch and validate each app's
+- [x] `config/apps.yaml` loader; fetch and validate each app's
       `/nexus/manifest` at startup and on `/reload`; per-app bearer tokens
-- [ ] Router: two-stage classification (built-in agents + registered apps
+      (plus lazy retry of a missing manifest, at most once a minute)
+- [x] Router: two-stage classification (built-in agents + registered apps
       by description/examples → command + typed args); `date` args resolved
       by `app/dates.py`, never the LLM
-- [ ] Generic command adapter: build the HTTP call from the manifest, map the
+- [x] Generic command adapter: build the HTTP call from the manifest, map the
       response `text` / `buttons` / errors to Telegram, 10 s timeout
-- [ ] Generic confirm flow: `X-Nexus-Dry-Run` preview → Confirm/Cancel
+- [x] Generic confirm flow: `X-Nexus-Dry-Run` preview → Confirm/Cancel
       buttons → real call with `Idempotency-Key`; 10-minute expiry
-- [ ] Buttons: callback → the declared (or `hidden`) command on the same app only
-- [ ] `POST /notify`: per-app token, `priority`, 24 h `dedup_key`, rate limit
+- [x] Buttons: callback → the declared (or `hidden`) command on the same app only
+- [x] `POST /notify`: per-app token, `priority`, 24 h `dedup_key`, rate limit
       (30/h/app default), audit row per notification
-- [ ] `/status` (health of every registered app), `/help` (every app's commands)
+- [x] `/status` (health of every registered app), `/help` (every app's commands)
+- [x] Deterministic slash fast path: `/<command> [args]` for any declared
+      command, `/<app>:<command>`, `slash_aliases`; no LLM
+- [x] Scheduler target `app_report`, resolved from the manifest
+      (`tradewatch-daily`, shipped disabled)
+- [x] Operator doc: `docs/APPS.md`
 - [ ] A reference "hello" app in `examples/hello-app/` that passes the
       guide's contract test; it's the template for new apps
-- [ ] Docs: JOURNAL note on `host.docker.internal` + `extra_hosts` for
+- [x] Docs: JOURNAL note on `host.docker.internal` + `extra_hosts` for
       host-run apps on Linux
 
 ## Milestone 4.5: Portfolio agent + host-app registration

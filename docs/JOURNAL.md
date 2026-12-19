@@ -240,3 +240,34 @@ redone from scratch.
 cd docker
 docker compose up -d --force-recreate n8n
 ```
+
+## 14. Reaching an app in another compose project (and an app on the host)
+
+Trade Watch runs from its own repo and compose project (`tradewatch`), so by
+default it sits on `tradewatch_default` and the hub on `docker_default`. Two
+networks means `http://tradewatch:8100` doesn't resolve from the hub.
+
+Fix (2026-12-18): the app joins the hub's network as an external one, in
+*its own* compose file. Nothing changes on the hub side:
+
+```yaml
+services:
+  tradewatch:
+    networks: [default, nexus]
+networks:
+  nexus:
+    external: true
+    name: docker_default
+```
+
+Then the hub reaches `http://tradewatch:8100` (config/apps.yaml) and the app
+reaches `http://nexus-backend:8000/notify`. Compose fails fast if
+`docker_default` doesn't exist yet, so start the hub stack first.
+
+An app run directly on the host (no container) is reached at
+`http://host.docker.internal:<port>` instead. On Linux this needs
+`extra_hosts: ["host.docker.internal:host-gateway"]` on nexus-backend
+(already in docker-compose.yml); Docker Desktop on macOS provides it. The
+app must listen on an address the bridge can reach. `127.0.0.1` on the host
+is *not* reachable from a container, so bind the docker bridge IP or
+`0.0.0.0` behind a host firewall.

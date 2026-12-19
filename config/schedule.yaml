@@ -21,16 +21,11 @@ jobs:
     target: {type: internal, name: family.heartbeat}
     enabled: false
 
-  # A standalone app's report endpoint (docs/APP-INTEGRATION-GUIDE.md §5).
-  # H2 will add `type: app_report` resolved from the app's manifest; until
-  # then point at the URL directly.
-  # - name: tradewatch-daily
-  #   cron: "15 13 * * 1-5"
-  #   tz: America/Los_Angeles
-  #   target:
-  #     type: http
-  #     method: POST
-  #     url: http://host.docker.internal:8100/api/reports/daily
-  #     token_env: TRADEWATCH_APP_TOKEN
-  #   timeout_s: 30
-  #   enabled: true
+  # A registered app's report (config/apps.yaml + the app's manifest).
+  # Off until Trade Watch declares `daily_summary`; ROADMAP H2 / Phase 3.
+  - name: tradewatch-daily
+    cron: "30 13 * * 1-5"
+    tz: America/Los_Angeles
+    target: {type: app_report, app: tradewatch, report: daily_summary}
+    timeout_s: 45
+    enabled: false

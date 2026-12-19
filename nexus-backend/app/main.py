@@ -11,9 +11,11 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from . import db, scheduler
+from . import apps, db, hubctx, scheduler
+from .buttons import PgButtonStore
 from .config import get_settings
-from .notify import default_notifier
+from .notify import PgNotifyLog, default_notifier
+from .routers import apps as apps_router
 from .routers import family, root, stock
 from .routers import scheduler as scheduler_router
 from .telegram import TelegramGateway
@@ -34,6 +36,16 @@ async def _cancel(task: asyncio.Task | None) -> None:
 async def lifespan(app: FastAPI):
     await db.connect()
     settings = get_settings()
+    notifier = default_notifier()
+    hubctx.set_context(hubctx.HubContext(
+        buttons=PgButtonStore(db.get_pool),
+        notify_log=PgNotifyLog(db.get_pool),
+        notifier=notifier,
+    ))
+    registry = apps.Registry.from_file(Path(settings.apps_file))
+    await registry.refresh()  # an app that's down now is retried lazily
+    apps.set_instance(registry)
+
     gateway = None
     gateway_task = None
     if settings.telegram_bot_token and settings.telegram_gateway_enabled:
@@ -46,7 +58,7 @@ async def lifespan(app: FastAPI):
     sched_task = None
     if settings.scheduler_enabled:
         sched = scheduler.Scheduler(
-            scheduler.load_jobs(Path(settings.schedule_file)), default_notifier()
+            scheduler.load_jobs(Path(settings.schedule_file)), notifier
         )
         scheduler.set_instance(sched)
         sched_task = asyncio.create_task(sched.run())
@@ -60,6 +72,8 @@ async def lifespan(app: FastAPI):
         await _cancel(gateway_task)
         if gateway:
             await gateway.aclose()
+        apps.set_instance(None)
+        hubctx.set_context(None)
         await db.disconnect()
 
 
@@ -68,6 +82,7 @@ app.include_router(root.router)
 app.include_router(stock.router)
 app.include_router(family.router)
 app.include_router(scheduler_router.router)
+app.include_router(apps_router.router)
 
 
 @app.get("/health")

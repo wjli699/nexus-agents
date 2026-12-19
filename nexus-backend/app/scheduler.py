@@ -7,8 +7,9 @@ A job = schedule + target + gate + delivery:
 - **target**: something that returns the heartbeat contract
   `{"alert": bool, "text": str | None}`:
     - `internal`: a named function in this backend (`stock.heartbeat`, ...)
-    - `http`: any URL (a standalone app's report endpoint) with an optional
-      bearer token. H2 adds `app_report`, resolved from the app's manifest
+    - `http`: any URL with an optional bearer token
+    - `app_report`: a report declared in a registered app's manifest
+      (config/apps.yaml + `GET /nexus/manifest`), resolved at run time
 - **gate**: only `alert: true` produces a message (docs/HEARTBEAT.md)
 - **delivery**: a Notifier (Telegram sendMessage, or the log)
 
@@ -76,6 +77,32 @@ def _http_target(url: str, method: str, token_env: Optional[str], timeout: float
             resp = await client.request(method, url, headers=headers, json={})
         resp.raise_for_status()
         return resp.json()
+
+    return call
+
+
+def _app_report_target(app_name: str, report: str) -> TargetFn:
+    async def call() -> Report:
+        # Imported lazily: apps/adapter/buttons don't need to load for a
+        # schedule that only has internal jobs.
+        from . import adapter, apps, hubctx
+        from .adapter import Reply
+        from .buttons import render_keyboard
+
+        registry = apps.get_instance()
+        entry = registry.get(app_name) if registry else None
+        if entry is None:
+            raise RuntimeError(f"app {app_name!r} is not registered in config/apps.yaml")
+        await registry.refresh_missing()
+        data = await adapter.call_report(registry, entry, report)
+        if isinstance(data, dict) and data.get("alert") is True:
+            text = data.get("text")
+            if isinstance(text, str) and text.strip():  # else _validate_report rejects it
+                data["text"] = f"{entry.display_name}: {text}"
+            if data.get("buttons"):
+                data["reply_markup"] = await render_keyboard(
+                    Reply(data["text"], data["buttons"], app=app_name), hubctx.get().buttons)
+        return data
 
     return call
 
@@ -149,8 +176,14 @@ def parse_job(raw: dict, registry: dict[str, TargetFn]) -> Job:
         method = target.get("method", "POST").upper()
         fn = _http_target(url, method, target.get("token_env"), timeout)
         desc = f"http:{method} {url}"
+    elif kind == "app_report":
+        app_name, report = target.get("app"), target.get("report")
+        if not isinstance(app_name, str) or not app_name or not isinstance(report, str) or not report:
+            raise JobConfigError(f"{name}: app_report target needs 'app' and 'report'")
+        fn = _app_report_target(app_name, report)
+        desc = f"app_report:{app_name}.{report}"
     else:
-        raise JobConfigError(f"{name}: target.type must be 'internal' or 'http'")
+        raise JobConfigError(f"{name}: target.type must be 'internal', 'http' or 'app_report'")
 
     return Job(
         name=name,
@@ -263,7 +296,11 @@ class Scheduler:
             report = await asyncio.wait_for(job.target(), timeout=job.timeout_s)
             alert, text = _validate_report(report)
             if alert:
-                await self._notifier.send(text)
+                markup = report.get("reply_markup")
+                if markup:
+                    await self._notifier.send(text, markup)
+                else:
+                    await self._notifier.send(text)
                 st.last_status = "alerted"
             else:
                 st.last_status = "ok"
