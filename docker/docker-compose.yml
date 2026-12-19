@@ -58,6 +58,10 @@ services:
       - TELEGRAM_GATEWAY_ENABLED=${TELEGRAM_GATEWAY_ENABLED:-true}
       - SCHEDULER_ENABLED=${SCHEDULER_ENABLED:-true}
       - SCHEDULE_FILE=/app/config/schedule.yaml
+      # App hub (H2): config/apps.yaml names these env vars; see docs/APPS.md
+      - APPS_FILE=/app/config/apps.yaml
+      - TRADEWATCH_APP_TOKEN=${TRADEWATCH_APP_TOKEN:-}
+      - TRADEWATCH_NOTIFY_TOKEN=${TRADEWATCH_NOTIFY_TOKEN:-}
       - HEARTBEAT_MOVE_THRESHOLD_PCT=${HEARTBEAT_MOVE_THRESHOLD_PCT:-5.0}
       - FAMILY_DIGEST_LOOKAHEAD_DAYS=${FAMILY_DIGEST_LOOKAHEAD_DAYS:-1}
     volumes:

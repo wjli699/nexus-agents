@@ -91,3 +91,40 @@ CREATE TABLE IF NOT EXISTS pending_family_imports (
 --   projects        — Project agent (Milestone 4)
 --   news_sources    — News curation agent (Milestone 5)
 -- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- App hub (ROADMAP H2)
+-- ---------------------------------------------------------------------------
+
+-- Inline-button actions. Telegram's callback_data is capped at 64 bytes, so
+-- a button carries only `b:<id>`; what it runs lives here. kind='confirm'
+-- rows are single-use (used_at) and expire after 10 minutes.
+CREATE TABLE IF NOT EXISTS hub_button_actions (
+    id              TEXT PRIMARY KEY,
+    app             TEXT NOT NULL,
+    command         TEXT NOT NULL,
+    args            JSONB NOT NULL DEFAULT '{}'::jsonb,
+    kind            TEXT NOT NULL DEFAULT 'command',   -- command | confirm
+    idempotency_key TEXT,
+    expires_at      TIMESTAMPTZ NOT NULL,
+    used_at         TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- One row per POST /notify: audit trail, 24 h dedup and the per-app rate
+-- limit. Stores the text length only, never the text.
+CREATE TABLE IF NOT EXISTS hub_notifications (
+    id         BIGSERIAL PRIMARY KEY,
+    app        TEXT NOT NULL,
+    priority   TEXT NOT NULL,
+    dedup_key  TEXT,
+    status     TEXT NOT NULL,          -- sent | duplicate | rate_limited | failed
+    text_len   INTEGER NOT NULL,
+    buttons    INTEGER NOT NULL DEFAULT 0,
+    error      TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS hub_notifications_app_created
+    ON hub_notifications (app, created_at);
+CREATE INDEX IF NOT EXISTS hub_notifications_app_dedup
+    ON hub_notifications (app, dedup_key, created_at);

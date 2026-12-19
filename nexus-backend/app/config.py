@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # Missing file = no jobs.
     schedule_file: str = "config/schedule.yaml"
 
+    # --- App hub (H2) ---
+    # Registered standalone apps; missing file = no apps. Each app's tokens
+    # come from the env vars the file names (token_env / notify_token_env).
+    apps_file: str = "config/apps.yaml"
+
     # --- Heartbeats ---
     # Stock (M2): a watchlist ticker moving at least this many percent (up or
     # down) on the day triggers an alert. Deterministic — no LLM.

@@ -61,8 +61,12 @@ service) without rewriting the agent logic.
 - [x] Stock agent — `add` / `remove` / `list` (Postgres-backed watchlist)
 - [x] Stock agent logic migrated to a Python (FastAPI) backend; n8n is now
       a 3-node thin layer (Trigger → HTTP Request → Reply). See `nexus-backend/`
-- [ ] Stock agent — scheduled/proactive alerts
-- [ ] Home/family agent (email + calendar tracking)
+- [x] Stock agent — scheduled/proactive alerts (heartbeat, M2)
+- [x] Home/family agent (events, to-dos, Calendar/Gmail import)
+- [x] Generic scheduler (H1, [`docs/SCHEDULER.md`](docs/SCHEDULER.md))
+- [x] App hub (H2): standalone apps connect by manifest, with routing, slash
+      commands, buttons and `POST /notify`. See [`docs/APPS.md`](docs/APPS.md)
+      and [`docs/APP-INTEGRATION-GUIDE.md`](docs/APP-INTEGRATION-GUIDE.md)
 - [ ] General task/goal tracking agent
 - [ ] News curation agent
 - [ ] Home project tracker (+ optional Claude Code headless integration

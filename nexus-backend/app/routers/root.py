@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import dispatch
+from ..adapter import Caller
 from .. import router as agent_router
 from ..config import get_settings
 
@@ -52,4 +53,10 @@ def _check_owner(user_id: Optional[int]) -> None:
 @router.post("/handle", response_model=TextResponse)
 async def handle(req: MessageRequest) -> TextResponse:
     _check_owner(req.user_id)
-    return TextResponse(text=await dispatch.process_message(req.message))
+    reply = await dispatch.process_message(
+        req.message, Caller(user=str(req.user_id or 0), channel="telegram"))
+    text = reply.text
+    if reply.confirm:
+        # n8n replies with text only; buttons need the native gateway (M4).
+        text += "\n\n(Confirming needs Telegram buttons: native gateway, ROADMAP M4.)"
+    return TextResponse(text=text)

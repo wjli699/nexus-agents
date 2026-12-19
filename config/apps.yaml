@@ -1,0 +1,27 @@
+# Registered standalone apps (ROADMAP H2, docs/APP-INTEGRATION-GUIDE.md).
+#
+# Each app's commands and reports come from its own GET /nexus/manifest,
+# fetched at startup, on /reload (chat) or POST /apps/reload, and retried
+# once a minute while missing. Adding an app = an entry here + its two
+# tokens in docker/.env + /reload. No nexus-backend code change.
+#
+#   token_env         env var holding the bearer token the hub sends to the app
+#                     (the app's own APP_TOKEN)
+#   notify_token_env  env var holding the token the app must present on
+#                     POST /notify (the app's NEXUS_NOTIFY_TOKEN)
+#
+# Names are [a-z0-9_-]+ and can't be stock, family, unknown or hub.
+
+apps:
+  - name: tradewatch
+    # Same Docker network (docker_default, joined by the app's compose as an
+    # external network); see docs/JOURNAL.md.
+    base_url: http://tradewatch:8100
+    token_env: TRADEWATCH_APP_TOKEN
+    notify_token_env: TRADEWATCH_NOTIFY_TOKEN
+
+# Short slash forms, mapped onto a command name any app may declare.
+# /<command> always works without an alias.
+slash_aliases:
+  t: ticker
+  perf: performance

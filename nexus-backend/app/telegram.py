@@ -10,9 +10,14 @@ we don't own should never even get a reply, so private-chat + owner-id are
 checked before any agent logic runs (same fail-closed policy as `/handle`,
 applied one layer up). Only the sender id is ever logged, never message text.
 
-Command and callback registries are here as reusable infrastructure; no
-command or inline-keyboard flow uses them yet (ROADMAP M4's "move family's
-confirm N / skip N onto buttons" is explicitly optional/later).
+Replies are plain text (no parse_mode): agent and app text is written for
+humans, and a stray "<" or "&" must not make Telegram reject the message.
+
+Inline buttons (ROADMAP H2): a Reply's buttons are rendered by
+app/buttons.py, which stores the action server-side; a tap arrives here as
+a `b:` callback, runs through `buttons.press`, and the message is edited to
+show the result (and any follow-up buttons). Other callback prefixes can
+still be registered with `@gateway.callback(prefix)`.
 """
 
 from __future__ import annotations
@@ -23,13 +28,17 @@ from typing import Awaitable, Callable, Optional
 
 import httpx
 
-from . import dispatch
+from datetime import date
+
+from . import apps, buttons, dispatch, hubctx
+from .adapter import Caller, Reply
 
 log = logging.getLogger(__name__)
 
 _API = "https://api.telegram.org/bot{token}/{method}"
 _POLL_TIMEOUT = 30  # seconds; Telegram long-poll wait
 _RETRY_DELAY = 5  # seconds; backoff after a getUpdates network error
+_MAX_LEN = 4096
 
 CommandHandler = Callable[[int, str], Awaitable[None]]
 # (chat_id, message_id, callback_data) -> None
@@ -63,14 +72,29 @@ class TelegramGateway:
         return _API.format(token=self._token, method=method)
 
     async def send_message(
-        self, chat_id: int, text: str, reply_markup: Optional[dict] = None
+        self,
+        chat_id: int,
+        text: str,
+        reply_markup: Optional[dict] = None,
+        parse_mode: Optional[str] = None,
     ) -> None:
-        payload: dict = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+        payload: dict = {"chat_id": chat_id, "text": _clip(text)}
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
         if reply_markup:
             payload["reply_markup"] = reply_markup
         resp = await self._client.post(self._url("sendMessage"), json=payload)
+        if resp.status_code == 400 and reply_markup:
+            # One bad button (e.g. a localhost URL) fails the whole message.
+            log.warning("sendMessage rejected the keyboard, resending without it")
+            payload.pop("reply_markup")
+            resp = await self._client.post(self._url("sendMessage"), json=payload)
         if resp.status_code != 200:
             log.warning("sendMessage failed: %s %s", resp.status_code, resp.text)
+
+    async def send_reply(self, chat_id: int, reply: Reply) -> None:
+        markup = await buttons.render_keyboard(reply, hubctx.get().buttons)
+        await self.send_message(chat_id, reply.text, markup)
 
     async def edit_message(
         self,
@@ -82,8 +106,7 @@ class TelegramGateway:
         payload: dict = {
             "chat_id": chat_id,
             "message_id": message_id,
-            "text": text,
-            "parse_mode": "HTML",
+            "text": _clip(text),
         }
         if reply_markup:
             payload["reply_markup"] = reply_markup
@@ -139,8 +162,8 @@ class TelegramGateway:
         if handler:
             await handler(chat_id, text)
             return
-        reply = await dispatch.process_message(text)
-        await self.send_message(chat_id, reply)
+        reply = await dispatch.process_message(text, Caller(user=str(user_id), channel="telegram"))
+        await self.send_reply(chat_id, reply)
 
     async def _handle_callback(self, callback_query: dict) -> None:
         sender = callback_query.get("from") or {}
@@ -152,10 +175,29 @@ class TelegramGateway:
             await self.answer_callback(callback_query["id"])
             return
         data = callback_query.get("data") or ""
+        if data.startswith("b:"):
+            await self.answer_callback(callback_query["id"])
+            await self._on_button(chat.get("id"), message, data, user_id)
+            return
         handler = self._callbacks.get(data.split(":")[0])
         if handler:
             await handler(chat.get("id"), message.get("message_id"), data)
         await self.answer_callback(callback_query["id"])
+
+    async def _on_button(self, chat_id: int, message: dict, data: str, user_id) -> None:
+        """Run a hub button and edit the message: original text + result,
+        with the result's own buttons (or none, so it can't be re-tapped)."""
+        result = await buttons.press(
+            data, apps.get_instance() or apps.Registry([]), hubctx.get().buttons,
+            Caller(user=str(user_id), channel="telegram"), date.today(),
+        )
+        original = message.get("text") or ""
+        room = _MAX_LEN - len(result.text) - 4
+        if len(original) > room:  # keep the result whole; trim the original
+            original = original[: max(room - 1, 0)] + "…"
+        text = f"{original}\n\n→ {result.text}" if original else result.text
+        markup = await buttons.render_keyboard(result, hubctx.get().buttons)
+        await self.edit_message(chat_id, message.get("message_id"), text, markup)
 
     async def run(self) -> None:
         await self._delete_webhook()
@@ -183,3 +225,7 @@ class TelegramGateway:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+def _clip(text: str) -> str:
+    return text if len(text) <= _MAX_LEN else text[: _MAX_LEN - 1] + "…"

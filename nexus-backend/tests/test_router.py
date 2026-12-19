@@ -42,7 +42,7 @@ def test_classify_endpoint(monkeypatch):
 
 
 def test_handle_dispatches_to_agent(monkeypatch):
-    async def route(msg):
+    async def route(msg, apps=()):
         return "family"
 
     async def family_handle(msg):
@@ -55,7 +55,7 @@ def test_handle_dispatches_to_agent(monkeypatch):
 
 
 def test_handle_unknown_agent_returns_help(monkeypatch):
-    async def route(msg):
+    async def route(msg, apps=()):
         return "unknown"
 
     monkeypatch.setattr(agent_router, "classify", route)
@@ -104,7 +104,7 @@ def test_handle_rejects_a_missing_user_id(owner, never_classify):
 def test_handle_allows_the_owner(monkeypatch, owner):
     owner(111)
 
-    async def route(msg):
+    async def route(msg, apps=()):
         return "family"
 
     async def family_handle(msg):
@@ -120,7 +120,7 @@ def test_handle_stays_open_when_owner_unset(monkeypatch, owner):
     # 0 = unset: local curl and the existing tests keep working.
     owner(0)
 
-    async def route(msg):
+    async def route(msg, apps=()):
         return "unknown"
 
     monkeypatch.setattr(agent_router, "classify", route)
