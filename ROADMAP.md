@@ -56,6 +56,15 @@ standalone app replaces them; no rewrite now. First standalone app:
 repo, milestones T0–T7). Hub work is **H1–H2** below. This extends M4.5's
 host-app registration from read-only commands to reads, writes, reports and push.
 
+**Long-term direction (owner, 2026-12-20): a personal app platform.** The
+hub also runs small apps on the PC, a coding agent builds one-page apps from
+a template, and desktop and mobile clients pair with the hub to use, build
+and manage them. All data stays in a PC folder in open formats. Complex apps
+(Trade Watch) still connect through the manifest. Plan:
+[`docs/LONG-TERM-ROADMAP.md`](docs/LONG-TERM-ROADMAP.md); tracks **N1–N7**
+below. Whether this replaces the alpha true north above is an open owner
+decision (that doc, §7).
+
 **Explicitly out of scope for alpha** (don't let these creep back in):
 Project agent, News agent, multi-user/family-shared permissions, trip
 planner, packaged Windows/Mac installer, a hosted/managed offering. All
@@ -433,6 +442,61 @@ separate single-purpose bots" tangible from day one.
 
 ---
 
+## Long-term tracks N1–N7: personal app platform
+Plan and rationale: [`docs/LONG-TERM-ROADMAP.md`](docs/LONG-TERM-ROADMAP.md).
+Order: N2 in parallel; N1 → N3 → N7; N1 → N4 → N5 → N6. Each track gets its
+own plan doc when it starts.
+
+### N1: App runtime and template
+- [ ] Reference template app (FastAPI + SQLite + one page) that passes the
+      contract test; closes H2's open "hello app" item
+- [ ] Data root `~/Nexus/apps/<app>/{app,data,notes,files}`, open formats only
+- [ ] Runtime in the hub: install / start / stop / remove, a port per app,
+      health check, restart on crash, auto-registration (no hand edit of `apps.yaml`)
+- [ ] Contract v0.2: `ui` page path, `storage` declaration, `display`/icon block
+- [ ] Each app is limited to its own folder; documented and tested
+
+### N2: Trade Watch as the reference complex app
+- [ ] Phase 3 step 2: retire the in-hub stock agent, unpublish n8n "Stock Heartbeat"
+- [ ] Phase 3 step 3: enable `tradewatch-daily` once `daily_summary` is declared
+- [ ] Trade Watch joins `docker_default` permanently (its repo; JOURNAL #14)
+- [ ] Its UI is reachable inside the desktop and mobile apps via the hub (with N4/N5)
+
+### N3: Coding agent (app builder)
+- [ ] Description + follow-up questions → a filled-in N1 template, committed to git
+- [ ] Gate: contract test + app tests pass → preview → user taps Install
+- [ ] Versions and one-tap rollback (git per app)
+- [ ] No network and no access outside the app folder unless approved at install
+- [ ] Benchmark of about 10 app requests; pick the model (local 35B-class first,
+      cloud only if needed; owner decision)
+
+### N4: Desktop app (PC)
+- [ ] Tauri shell + Python hub sidecar; macOS, Windows, Linux
+- [ ] Tray, app library, app view, build-an-app flow, status/logs
+- [ ] Bundled local LLM (with M5) and guided first run (with M7)
+- [ ] Backup / export of the data root
+- [ ] Headless (mini-PC) mode stays supported
+
+### N5: Mobile app and pairing
+- [ ] QR pairing with per-device keys; list and revoke devices on the PC
+- [ ] Connectivity over Tailscale; hosted relay later and optional
+- [ ] PWA first: chat channel, push (`/notify`, scheduler), app pages, camera upload
+- [ ] Native (Expo) only for gaps: background upload, share sheet, iOS push
+
+### N6: Build, run and manage apps from mobile
+- [ ] Start / stop / update / roll back / delete apps from the phone
+- [ ] Start a coding-agent build from the phone and approve the preview there
+- [ ] Per-app storage and last-backup view
+
+### N7: Included sample apps (built with N3 where possible)
+- [ ] Notes: Markdown files, tags, search, "note: …" from chat
+- [ ] Events: dates and reminders via the scheduler (later absorbs the family agent's calendar)
+- [ ] Photo index: mobile capture → PC folder, sidecar metadata, search;
+      optional local vision tagging/OCR
+- [ ] Trips: itinerary, notes, links, photos per trip
+
+---
+
 ## Post-alpha (do not pull from these until Milestones 4-8 are done)
 
 ## Milestone 9: Project Agent
@@ -469,17 +533,16 @@ Generalized from the old "Home Project Tracker" — any big multi-step effort
       Phase 1: llama.cpp CPU/Adreno GPU (OpenCL) at Q4. Phase 2 (optional):
       Hexagon NPU via QNN/Genie. Re-run the router/date accuracy probes
       before switching the default
-- [ ] Trip planner (see separate MVP brief — likely needs LangGraph-style
+- [ ] Trip planner (distinct from the N7 Trips tracker app; see separate MVP brief — likely needs LangGraph-style
       multi-step research, different shape from the other agents; treat as
       its own track, not a milestone in this sequence)
-- [ ] Packaged installer (Windows/Mac) — only after 3+ agents proven, per
-      earlier discussion on deployment
+- [ ] Packaged installer (Windows/Mac): now N4, the desktop app
 - [ ] Multi-user / family-shared permissions
 - [ ] "All open tasks across every domain" query (enabled by the shared
       `tasks` table — trivial once >1 domain uses it)
 - [ ] Shared/managed Google OAuth client + app verification (see M7) —
       commercial/hosted-tier territory, not core open-source scope
-- [ ] Custom mobile/desktop client apps — post-alpha commercial track
+- [ ] Custom mobile/desktop client apps (now N4/N5; the commercial note below still applies)
       (Home Assistant / Plex / Nextcloud style: free self-hosted core
       stays fully capable forever, paid tier is convenience — a polished
       client, optional hosted relay — never a gate on core functionality)

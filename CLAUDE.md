@@ -20,6 +20,8 @@ Full architecture rationale, roadmap, and API spec are in this repo:
 - `docs/MILESTONES.md` — phased roadmap
 - `ROADMAP.md` — GitHub Milestone/Issue-formatted version of the roadmap
 - `api-spec-v0.1.md` — the Python backend API endpoints being migrated to
+- `docs/LONG-TERM-ROADMAP.md` — long-term direction (app platform, coding
+  agent, desktop/mobile clients; tracks N1–N7 in `ROADMAP.md`)
 
 ## Current state (as of this handoff)
 
