@@ -47,9 +47,8 @@ lives in `hub_button_actions`. On a tap the hub checks that the same app
 still declares the command, re-types the args strictly, calls the app, and
 edits the message to show the result. Command buttons last 7 days.
 
-**Taps need the native gateway** (ROADMAP M4 cutover). n8n's Telegram Trigger only takes
-messages. Until the cutover, buttons render but tapping does nothing, and `/handle`
-returns text only.
+**Taps need the native gateway** (ROADMAP M4 cutover, live since 2026-12-19). n8n's
+Telegram Trigger only took messages. `/handle` still returns text only.
 
 ## Push: `POST /notify`
 

@@ -31,6 +31,7 @@ import httpx
 from datetime import date
 
 from . import apps, buttons, dispatch, hubctx
+from .notify import SEND_RETRY_DELAYS, post_telegram
 from .adapter import Caller, Reply
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ class TelegramGateway:
         self._offset: Optional[int] = None
         self._commands: dict[str, CommandHandler] = {}
         self._callbacks: dict[str, CallbackHandler] = {}
+        self._retry_delays = SEND_RETRY_DELAYS
 
     def command(self, name: str) -> Callable[[CommandHandler], CommandHandler]:
         def deco(fn: CommandHandler) -> CommandHandler:
@@ -83,12 +85,13 @@ class TelegramGateway:
             payload["parse_mode"] = parse_mode
         if reply_markup:
             payload["reply_markup"] = reply_markup
-        resp = await self._client.post(self._url("sendMessage"), json=payload)
+        url = self._url("sendMessage")
+        resp = await post_telegram(self._client, url, payload, self._retry_delays)
         if resp.status_code == 400 and reply_markup:
             # One bad button (e.g. a localhost URL) fails the whole message.
             log.warning("sendMessage rejected the keyboard, resending without it")
             payload.pop("reply_markup")
-            resp = await self._client.post(self._url("sendMessage"), json=payload)
+            resp = await post_telegram(self._client, url, payload, self._retry_delays)
         if resp.status_code != 200:
             log.warning("sendMessage failed: %s %s", resp.status_code, resp.text)
 
@@ -110,7 +113,8 @@ class TelegramGateway:
         }
         if reply_markup:
             payload["reply_markup"] = reply_markup
-        resp = await self._client.post(self._url("editMessageText"), json=payload)
+        resp = await post_telegram(self._client, self._url("editMessageText"), payload,
+                                   self._retry_delays)
         if resp.status_code != 200:
             log.warning("editMessageText failed: %s %s", resp.status_code, resp.text)
 
@@ -118,7 +122,8 @@ class TelegramGateway:
         payload: dict = {"callback_query_id": callback_query_id}
         if text:
             payload["text"] = text
-        await self._client.post(self._url("answerCallbackQuery"), json=payload)
+        await post_telegram(self._client, self._url("answerCallbackQuery"), payload,
+                            self._retry_delays)
 
     async def _delete_webhook(self) -> None:
         # Cutover gotcha (ROADMAP M4): a bot token has exactly one consumer —
@@ -220,6 +225,11 @@ class TelegramGateway:
                         await self._handle_callback(update["callback_query"])
                 except asyncio.CancelledError:
                     raise
+                except httpx.HTTPError as exc:
+                    # Telegram unreachable even after post_telegram's retries:
+                    # the reply is lost, and a traceback adds nothing.
+                    log.error("telegram update %s: reply not delivered (%s: %s)",
+                              update.get("update_id"), type(exc).__name__, exc)
                 except Exception:
                     log.exception("error handling telegram update %s", update.get("update_id"))
 

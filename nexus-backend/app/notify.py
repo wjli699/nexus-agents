@@ -11,6 +11,7 @@ Also here: the audit/dedup/rate-limit log behind `POST /notify`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,32 @@ log = logging.getLogger(__name__)
 
 _SEND_URL = "https://api.telegram.org/bot{token}/sendMessage"
 _MAX_LEN = 4096  # Telegram's hard limit per message
+
+# Pauses between attempts when the connection to Telegram can't be opened.
+SEND_RETRY_DELAYS: tuple[float, ...] = (1.0, 3.0)
+# Errors raised before any byte of the request left: Telegram never saw it,
+# so retrying can't deliver a message twice. Errors after sending (read
+# timeout, dropped response) are not retried; the message may have arrived.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout)
+
+
+async def post_telegram(client, url: str, payload: dict,
+                        delays: tuple[float, ...] = SEND_RETRY_DELAYS) -> httpx.Response:
+    """POST to the Bot API, retrying only failures that never reached Telegram.
+
+    Used by both senders (gateway replies and TelegramNotifier). Raises the
+    last connect error when every attempt fails. Never logs the URL: it
+    contains the bot token.
+    """
+    for delay in (*delays, None):
+        try:
+            return await client.post(url, json=payload)
+        except _NOT_SENT as exc:
+            if delay is None:
+                raise
+            log.warning("Telegram connect failed (%s), retrying in %ss", type(exc).__name__, delay)
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 class Notifier(Protocol):
@@ -39,25 +66,27 @@ class LogNotifier:
 
 class TelegramNotifier:
     def __init__(self, token: str, chat_id: int, timeout: float = 10.0,
-                 transport: Optional[httpx.AsyncBaseTransport] = None):
+                 transport: Optional[httpx.AsyncBaseTransport] = None,
+                 retry_delays: tuple[float, ...] = SEND_RETRY_DELAYS):
         self._url = _SEND_URL.format(token=token)
         self._chat_id = chat_id
         self._timeout = timeout
         self._transport = transport
+        self._retry_delays = retry_delays
 
     async def send(self, text: str, reply_markup: Optional[dict] = None) -> None:
         body: dict = {"chat_id": self._chat_id, "text": _truncate(text)}
         if reply_markup:
             body["reply_markup"] = reply_markup
         async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
-            resp = await client.post(self._url, json=body)
+            resp = await post_telegram(client, self._url, body, self._retry_delays)
             if resp.status_code == 400 and reply_markup:
                 # Telegram rejects the whole message over one bad button
                 # (e.g. a localhost URL). Deliver the text rather than nothing.
                 log.warning("sendMessage rejected the keyboard, resending without it: %s",
                             resp.text[:200])
                 body.pop("reply_markup")
-                resp = await client.post(self._url, json=body)
+                resp = await post_telegram(client, self._url, body, self._retry_delays)
         if resp.status_code != 200:
             # Never log the URL: it contains the bot token.
             raise RuntimeError(f"Telegram sendMessage failed: HTTP {resp.status_code}")

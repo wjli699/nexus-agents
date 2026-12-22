@@ -192,11 +192,13 @@ switching `urllib` for `httpx` and threads for asyncio.
       `app/dispatch.py`, shared with the `/handle` route itself). Gated on
       `TELEGRAM_BOT_TOKEN` being set — n8n stays the trigger layer until the
       cutover below is done by hand
-- [ ] **Cutover gotcha:** deactivate `agent-slim` in n8n *before* starting
+- [x] **Cutover gotcha:** deactivate `agent-slim` in n8n *before* starting
       the poller, and call `deleteWebhook` once — a bot token has exactly
       one consumer, and `getUpdates` returns 409 Conflict while a webhook
       is registered. The heartbeat and Gmail workflows only *send*, so
-      they keep working
+      they keep working. **Done 2026-12-19:** "Nexus Agent (slim)"
+      unpublished, `TELEGRAM_GATEWAY_ENABLED=true`, owner-only (other
+      senders are ignored). Gateway sends retry a failed connect (1 s, 3 s)
 - [ ] Parity check the same way M1 did (`scripts/parity_check.py`): every
       existing stock and family command works through the poller
 - [ ] `app/scheduler.py` — in-process asyncio scheduler, timezone-aware via

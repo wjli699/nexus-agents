@@ -178,3 +178,114 @@ def test_delete_webhook_calls_the_right_method(gateway):
     assert gateway._client.calls[0][1] == telegram._API.format(
         token="TOKEN", method="deleteWebhook"
     )
+
+
+# --- send retry: a failed connect never reached Telegram, so retry it -------
+
+import httpx
+
+from app import notify
+
+
+class FlakyClient(FakeClient):
+    """Fails to connect `failures` times, then behaves like FakeClient."""
+
+    def __init__(self, failures, exc=httpx.ConnectError):
+        super().__init__()
+        self.failures = failures
+        self.exc = exc
+        self.attempts = 0
+
+    async def post(self, url, **kwargs):
+        self.attempts += 1
+        if self.attempts <= self.failures:
+            raise self.exc("boom")
+        return await super().post(url, **kwargs)
+
+
+@pytest.fixture
+def flaky_gateway():
+    gw = telegram.TelegramGateway(token="TOKEN", owner_id=111)
+    gw._retry_delays = (0, 0)
+    return gw
+
+
+def test_send_message_retries_a_failed_connect(flaky_gateway):
+    flaky_gateway._client = FlakyClient(failures=2)
+    asyncio.run(flaky_gateway.send_message(1, "hi"))
+    assert flaky_gateway._client.attempts == 3
+    assert len(flaky_gateway._client.calls) == 1
+
+
+def test_send_message_gives_up_after_the_last_retry(flaky_gateway):
+    flaky_gateway._client = FlakyClient(failures=3)
+    with pytest.raises(httpx.ConnectError):
+        asyncio.run(flaky_gateway.send_message(1, "hi"))
+    assert flaky_gateway._client.attempts == 3
+
+
+def test_send_message_does_not_retry_once_the_request_was_sent(flaky_gateway):
+    # A read timeout means Telegram may already have the message: no duplicate.
+    flaky_gateway._client = FlakyClient(failures=1, exc=httpx.ReadTimeout)
+    with pytest.raises(httpx.ReadTimeout):
+        asyncio.run(flaky_gateway.send_message(1, "hi"))
+    assert flaky_gateway._client.attempts == 1
+
+
+def test_answer_callback_retries_a_failed_connect(flaky_gateway):
+    flaky_gateway._client = FlakyClient(failures=1)
+    asyncio.run(flaky_gateway.answer_callback("cb1"))
+    assert flaky_gateway._client.attempts == 2
+
+
+def test_lost_reply_is_logged_and_polling_continues(monkeypatch, flaky_gateway, caplog):
+    flaky_gateway._client = FlakyClient(failures=99)
+
+    async def fake_process(text, caller=None):
+        return Reply(text="answer")
+
+    monkeypatch.setattr(dispatch, "process_message", fake_process)
+    updates = [{"update_id": 7, "message": {"chat": _private_chat(), "from": {"id": 111},
+                                            "text": "hello"}}]
+    calls = {"n": 0}
+
+    async def fake_get_updates():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return updates
+        raise asyncio.CancelledError
+
+    async def no_webhook():
+        return None
+
+    monkeypatch.setattr(flaky_gateway, "_get_updates", fake_get_updates)
+    monkeypatch.setattr(flaky_gateway, "_delete_webhook", no_webhook)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(flaky_gateway.run())
+    assert flaky_gateway._offset == 8
+    assert "telegram update 7: reply not delivered (ConnectError" in caplog.text
+
+
+def test_notifier_retries_a_failed_connect():
+    attempts = {"n": 0}
+
+    def handler(request):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise httpx.ConnectError("boom", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    n = notify.TelegramNotifier("TOKEN", 111, transport=httpx.MockTransport(handler),
+                                retry_delays=(0,))
+    asyncio.run(n.send("hello"))
+    assert attempts["n"] == 2
+
+
+def test_notifier_raises_when_telegram_stays_unreachable():
+    def handler(request):
+        raise httpx.ConnectError("boom", request=request)
+
+    n = notify.TelegramNotifier("TOKEN", 111, transport=httpx.MockTransport(handler),
+                                retry_delays=(0,))
+    with pytest.raises(httpx.ConnectError):
+        asyncio.run(n.send("hello"))
