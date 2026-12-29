@@ -71,6 +71,11 @@ tailscale status   # your own device's name is shown, or check the admin console
 
 ## 4. Expose n8n publicly (required for Telegram webhooks)
 
+> **Historical (2026-12-28).** The hub now long-polls Telegram, so no
+> webhook needs a public URL and Funnel is off on `atriva-svc`. Use
+> tailnet-only `sudo tailscale serve --bg --https=443 http://127.0.0.1:5678`
+> instead. See Journal #15.
+
 Telegram's servers need to reach your webhook from the public internet —
 Tailscale's tailnet-only `serve` is not sufficient for this (see Journal #5).
 

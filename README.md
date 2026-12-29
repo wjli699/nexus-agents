@@ -132,8 +132,9 @@ cp ../.env.example .env
 # 4. Bring up n8n + Postgres
 docker compose up -d
 
-# 5. Expose it to Telegram's servers (public webhook requirement)
-sudo tailscale funnel --bg 5678
+# 5. Make it reachable on your tailnet (no public URL needed since the
+#    hub long-polls Telegram; Funnel was turned off 2026-12-28)
+sudo tailscale serve --bg --https=443 http://127.0.0.1:5678
 
 # 6. Open the editor
 open https://<your-tailnet-hostname>.ts.net
