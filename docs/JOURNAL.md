@@ -271,3 +271,47 @@ An app run directly on the host (no container) is reached at
 app must listen on an address the bridge can reach. `127.0.0.1` on the host
 is *not* reachable from a container, so bind the docker bridge IP or
 `0.0.0.0` behind a host firewall.
+
+## 15. Turning Funnel off without losing the tailnet URL (2026-12-28)
+
+Once the hub long-polls Telegram (M4 cutover) and the n8n imports only
+make outbound calls, nothing needs a public inbound URL. Funnel was still
+exposing the n8n editor login page to the internet.
+
+Re-serving the same port as plain `serve` drops Funnel for it but keeps
+the handler, so the URL keeps working on the tailnet:
+
+```bash
+tailscale serve status --json > ~/tailscale-serve-backup-YYYYMMDD.json   # backup first
+sudo tailscale serve --bg --https=443 http://127.0.0.1:5678
+# -> "Removing Funnel for ...:443" ; status now shows "(tailnet only)"
+```
+
+Without `sudo` (no `--operator` set) it fails with `Access denied: serve
+config denied`. Public DNS still returns the Funnel relay IPs for a while;
+connections through them now time out, which is the check that matters:
+
+```bash
+curl --resolve atriva-svc.tailce30e9.ts.net:443:<relay-ip> https://atriva-svc.tailce30e9.ts.net/
+```
+
+Google OAuth re-auth in n8n does **not** need Funnel back: the OAuth
+redirect is followed by your browser, which is on the tailnet; Google
+never calls n8n directly. Do the re-auth from a tailnet device.
+
+To restore Funnel: `sudo tailscale funnel --bg --https=443 http://127.0.0.1:5678`.
+
+**Port layout since 2026-12-29** (all tailnet-only):
+
+| URL | Goes to |
+|---|---|
+| `https://atriva-svc…ts.net/` | Trade Watch (127.0.0.1:8100) |
+| `:8100` | Trade Watch (kept so old Chart buttons still work) |
+| `:5678` | n8n editor (127.0.0.1:5678) |
+| `:8443` | 127.0.0.1:8011 |
+
+n8n's `WEBHOOK_URL` in `docker/.env` moved to `https://…ts.net:5678/`
+(then `docker compose up -d n8n`). Its startup log prints the editor URL,
+which confirms the change. If Google asks n8n to sign in again and
+rejects the redirect, add the `:5678` callback URL that the n8n credential
+screen shows to the OAuth client's redirect URIs in Google Cloud.

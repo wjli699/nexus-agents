@@ -181,8 +181,8 @@ everything else because both were live exposures, not future risks.
       never the message text
 - [x] `8000:8000` and `5678:5678` published the unauthenticated backend and
       the whole n8n editor to the LAN — both now bind `127.0.0.1` only
-- [ ] Funnel still exposes the n8n editor publicly; that goes away with
-      n8n itself in M4.6
+- [x] Funnel exposed the n8n editor publicly — **Done 2026-12-28:** Funnel
+      off; `/` is tailnet-only `tailscale serve` (see JOURNAL #15)
 
 ## Milestone 4: Leave n8n, part 1 — native gateway
 Goal: eliminate n8n as a dependency entirely. Every real bug this whole
@@ -331,8 +331,9 @@ The hardest part to leave n8n, so it is deliberately last.
 - [ ] Move the Calendar and Gmail imports into the backend: Google API
       client plus OAuth token storage (the n8n credential store goes away,
       so tokens need somewhere to live)
-- [ ] Turn off Tailscale Funnel — nothing needs a public inbound URL once
-      Telegram is long-polling and no webhooks remain
+- [x] Turn off Tailscale Funnel — nothing needs a public inbound URL once
+      Telegram is long-polling and no webhooks remain. **Done 2026-12-28**
+      (ahead of the import move: the imports only make outbound calls)
 - [ ] Drop the `n8n` service from the default `docker-compose.yml`
       entirely (keep `docker/optional-n8n/` for anyone who still wants
       the visual builder for their *own* custom workflows on top)
