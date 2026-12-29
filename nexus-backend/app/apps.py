@@ -92,6 +92,7 @@ def parse_app_config(raw: dict) -> AppConfig:
 class AppsFile:
     apps: list[AppConfig] = field(default_factory=list)
     slash_aliases: dict[str, str] = field(default_factory=dict)
+    slash_fallback: Optional[str] = None
 
 
 def load_apps_file(path: Path) -> AppsFile:
@@ -117,6 +118,9 @@ def load_apps_file(path: Path) -> AppsFile:
     aliases = doc.get("slash_aliases") or {}
     if isinstance(aliases, dict):
         out.slash_aliases = {str(k).lower(): str(v) for k, v in aliases.items()}
+    fallback = doc.get("slash_fallback")
+    if fallback:
+        out.slash_fallback = str(fallback)
     return out
 
 
@@ -132,11 +136,13 @@ class Registry:
         configs: list[AppConfig],
         *,
         slash_aliases: Optional[dict[str, str]] = None,
+        slash_fallback: Optional[str] = None,
         transport: Optional[httpx.AsyncBaseTransport] = None,
         path: Optional[Path] = None,
     ):
         self.entries: dict[str, AppEntry] = {c.name: AppEntry(c) for c in configs}
         self.slash_aliases = slash_aliases or {}
+        self.slash_fallback = slash_fallback
         self.transport = transport
         self._path = path
         self._lock = asyncio.Lock()
@@ -144,7 +150,8 @@ class Registry:
     @classmethod
     def from_file(cls, path: Path, **kw) -> "Registry":
         f = load_apps_file(path)
-        return cls(f.apps, slash_aliases=f.slash_aliases, path=path, **kw)
+        return cls(f.apps, slash_aliases=f.slash_aliases,
+                   slash_fallback=f.slash_fallback, path=path, **kw)
 
     def client(self, timeout: float) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=timeout, transport=self.transport)
@@ -200,6 +207,7 @@ class Registry:
                 for c in f.apps
             }
             self.slash_aliases = f.slash_aliases
+            self.slash_fallback = f.slash_fallback
         await self.refresh()
 
 

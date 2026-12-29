@@ -121,13 +121,13 @@ def fake(monkeypatch):
     return FakeApps()
 
 
-def _registry(fake, aliases=None, path=None) -> apps.Registry:
+def _registry(fake, aliases=None, path=None, fallback=None) -> apps.Registry:
     configs = [
         apps.AppConfig("fakeapp", "http://fakeapp:8100", "FAKE_TOKEN", "FAKE_NOTIFY"),
         apps.AppConfig("otherapp", "http://otherapp:8200", "OTHER_TOKEN", None),
     ]
     return apps.Registry(configs, slash_aliases=aliases or {"t": "quote"},
-                         transport=httpx.MockTransport(fake), path=path)
+                         slash_fallback=fallback, transport=httpx.MockTransport(fake), path=path)
 
 
 @pytest.fixture
@@ -250,17 +250,20 @@ apps:
   - {name: good, base_url: "http://dup:1"}
   - {name: off, base_url: "http://off:1", enabled: false}
 slash_aliases: {T: quote}
+slash_fallback: quote
 """)
     out = apps.load_apps_file(f)
     assert [a.name for a in out.apps] == ["good"]
     assert out.apps[0].base_url == "http://good:1"
     assert out.slash_aliases == {"t": "quote"}
+    assert out.slash_fallback == "quote"
 
 
 def test_shipped_apps_file_parses():
     out = apps.load_apps_file(Path(__file__).resolve().parents[2] / "config" / "apps.yaml")
     assert [a.name for a in out.apps] == ["tradewatch"]
     assert out.apps[0].token_env == "TRADEWATCH_APP_TOKEN"
+    assert out.slash_aliases["port"] == "portfolio" and out.slash_fallback == "ticker"
 
 
 def test_app_down_at_startup_is_retried_and_last_good_manifest_kept(fake, monkeypatch):
@@ -453,6 +456,43 @@ def test_slash_date_arg_takes_rest_of_line(hub, fake, no_llm):
 ])
 def test_slash_refusals(hub, no_llm, text, expected):
     assert expected in _run(dispatch.process_message(text, CALLER)).text
+
+
+@pytest.fixture
+def hub_fallback(hub, fake):
+    reg = _registry(fake, fallback="t")   # fallback may name an alias
+    _run(reg.refresh())
+    apps.set_instance(reg)
+    return reg
+
+
+@pytest.mark.parametrize("text, path", [
+    ("/nvda", "/api/quote/NVDA"),
+    ("/brk.b", "/api/quote/BRK.B"),
+    ("/quote amd", "/api/quote/AMD"),          # real commands still win
+    ("/t msft", "/api/quote/MSFT"),            # and aliases
+    ("/suggestions", "/api/suggestions"),
+])
+def test_slash_fallback_runs_bare_word(hub_fallback, fake, no_llm, text, path):
+    _run(dispatch.process_message(text, CALLER))
+    assert fake.requests[-1].url.path == path
+
+
+@pytest.mark.parametrize("text", [
+    "/nvda now",          # extra tokens: not a bare word
+    "/hello_world",       # not a valid ticker
+    "/nope:thing",
+])
+def test_slash_fallback_leaves_other_input_unknown(hub_fallback, fake, no_llm, text):
+    before = len(fake.requests)
+    reply = _run(dispatch.process_message(text, CALLER)).text
+    assert len(fake.requests) == before
+    assert "Unknown command" in reply or "No app called" in reply
+
+
+def test_help_mentions_fallback(hub_fallback, no_llm):
+    assert "Any other /<word> runs /t <word>." in _run(
+        dispatch.process_message("/help", CALLER)).text
 
 
 def test_help_lists_every_apps_visible_commands(hub, no_llm):

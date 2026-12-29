@@ -24,4 +24,14 @@ apps:
 # /<command> always works without an alias.
 slash_aliases:
   t: ticker
+  q: quote
+  port: portfolio
   perf: performance
+  mov: movers
+  sig: signals
+  sug: suggestions
+
+# A bare /<word> that isn't a command or alias runs this command with the
+# word as its argument: /tsla = /ticker tsla. Words that aren't valid
+# arguments still get "Unknown command".
+slash_fallback: ticker
