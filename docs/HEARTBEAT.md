@@ -2,8 +2,10 @@
 
 Borrowed from OpenClaw (the pattern, not their code): a **scheduled check
 that stays silent unless something is actually notable**, instead of a
-chatty periodic status message. The first use is the stock agent's daily
-big-move alert (ROADMAP Milestone 2).
+chatty periodic status message. The first use was the stock agent's daily
+big-move alert (ROADMAP Milestone 2; that agent was retired 2026-12-27, and
+Trade Watch's `daily_summary` report follows the same pattern through the
+hub scheduler, `docs/SCHEDULER.md`).
 
 ## Shape
 
@@ -92,7 +94,7 @@ Every agent gets the same shape — only the endpoint and schedule change:
 
 | Agent | Endpoint | Cron | Notable-when | Status |
 |---|---|---|---|---|
-| stock | `/agents/stock/heartbeat` | weekdays after close | ticker moved ≥5% | ✅ M2 |
+| stock | `/agents/stock/heartbeat` | weekdays after close | ticker moved ≥5% | retired 2026-12-27 (→ Trade Watch) |
 | family | `/agents/family/heartbeat` | daily 07:00 | event today / task due | ✅ M3 |
 | project | `/agents/project/heartbeat` | weekly | stale, or cadence hit | M4 |
 

@@ -1,7 +1,7 @@
 """asyncpg connection pool, created on app startup and reused per request.
 
 Only the pool lifecycle lives here. Actual queries belong with the agent
-logic that owns them (e.g. app/agents/stock.py), ported from the per-branch
+logic that owns them (e.g. app/agents/family.py), ported from the per-branch
 Postgres nodes in the n8n workflow.
 """
 

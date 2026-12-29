@@ -2,7 +2,7 @@
 
 `fake_pool` stands in for the asyncpg pool so DB-backed code can be
 unit-tested without Postgres. It patches `app.db.get_pool` globally, so it
-covers every module that calls `db.get_pool()` (stock, tasks, family, ...).
+covers every module that calls `db.get_pool()` (tasks, family, buttons, ...).
 """
 
 import pytest

@@ -10,17 +10,17 @@ Code: `nexus-backend/app/scheduler.py`. Jobs: `config/schedule.yaml`.
 
 ```yaml
 jobs:
-  - name: stock-movers              # unique
-    cron: "0 14 * * 1-5"            # 5 fields, evaluated in tz (DST-correct)
+  - name: family-digest             # unique
+    cron: "0 7 * * *"               # 5 fields, evaluated in tz (DST-correct)
     tz: America/Los_Angeles         # default UTC
-    target: {type: internal, name: stock.heartbeat}
+    target: {type: internal, name: family.heartbeat}
     timeout_s: 60                   # default 60
     enabled: true                   # default true
 ```
 
 | `target.type` | Fields | Calls |
 |---|---|---|
-| `internal` | `name`: `stock.heartbeat`, `family.heartbeat` | a function in nexus-backend |
+| `internal` | `name`: `family.heartbeat` | a function in nexus-backend |
 | `http` | `url`, `method` (default POST), `token_env` (optional) | any endpoint returning `{alert, text}`, e.g. a standalone app's report ([`APP-INTEGRATION-GUIDE.md`](APP-INTEGRATION-GUIDE.md) §5) |
 | `app_report` | `app`, `report` | *H2: resolved from the app's manifest* |
 
@@ -66,17 +66,18 @@ TELEGRAM_GATEWAY_ENABLED=false
 ```bash
 # after editing config/schedule.yaml
 docker compose restart nexus-backend
-docker compose logs nexus-backend | grep scheduler      # "stock-movers → next 2026-12-11T22:00:00+00:00"
+docker compose logs nexus-backend | grep scheduler      # "tradewatch-daily → next 2026-12-28T21:30:00+00:00"
 
 curl -s localhost:8000/scheduler/jobs | python3 -m json.tool   # next run, last status/error per job
-curl -s -X POST localhost:8000/scheduler/jobs/stock-movers/run # run now, return the new state
+curl -s -X POST localhost:8000/scheduler/jobs/tradewatch-daily/run # run now, return the new state
 ```
 
 ## Current jobs vs n8n
 
-`stock-movers` and `family-digest` ship **disabled**: n8n's
-`stock-heartbeat` and `family-heartbeat` workflows still send the same
-alerts, and enabling both would double every message. Moving one over is
+`tradewatch-daily` is **enabled** (weekdays 13:30 PT). `family-digest`
+ships **disabled** for when n8n's `family-heartbeat` workflow runs the same
+digest; enabling both would double it. (The stock agent and its
+`stock-movers` job were retired 2026-12-27.) Moving one over is
 optional (n8n stays until it has to go):
 
 1. Unpublish the n8n workflow.

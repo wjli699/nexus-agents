@@ -7,13 +7,9 @@
 --
 --   docker compose exec -T postgres psql -U nexus -d nexus < ../sql/init.sql
 
--- ---------------------------------------------------------------------------
--- Stock agent (Milestone 1)
--- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS watchlist (
-    ticker   TEXT PRIMARY KEY,
-    added_at TIMESTAMP DEFAULT NOW()
-);
+-- Stock agent (Milestone 1): retired 2026-12-27, replaced by Trade Watch.
+-- Its `watchlist` table is no longer created. Existing databases keep it,
+-- unused, until the owner drops it by hand: DROP TABLE IF EXISTS watchlist;
 
 -- ---------------------------------------------------------------------------
 -- Family agent — events (Milestone 3)

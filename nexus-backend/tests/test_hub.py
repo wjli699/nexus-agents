@@ -245,7 +245,7 @@ def test_load_apps_file_skips_bad_reserved_and_duplicates(tmp_path: Path):
     f.write_text("""
 apps:
   - {name: good, base_url: "http://good:1/", token_env: G}
-  - {name: stock, base_url: "http://x:1"}
+  - {name: family, base_url: "http://x:1"}
   - {name: bad, base_url: "ftp://x"}
   - {name: good, base_url: "http://dup:1"}
   - {name: off, base_url: "http://off:1", enabled: false}
@@ -358,7 +358,8 @@ def test_long_text_is_truncated(hub, fake):
 def test_route_prompt_lists_apps_from_manifest(hub):
     reg, _ = hub
     p = agent_router.route_prompt("hi", [e.manifest for e in reg.ready()])
-    assert "family|stock|fakeapp|otherapp" in p
+    assert "family|fakeapp|otherapp" in p
+    assert "- stock:" not in p
     assert "- fakeapp: Stock monitoring and portfolio e.g. \"how's NVDA doing\"" in p
 
 
@@ -674,11 +675,11 @@ def test_app_report_config_validation():
                              "target": {"type": "app_report", "app": "fakeapp"}}, {})
 
 
-def test_shipped_tradewatch_daily_job_is_disabled():
+def test_shipped_tradewatch_daily_job_is_enabled():
     path = Path(__file__).resolve().parents[2] / "config" / "schedule.yaml"
     jobs = {j.name: j for j in scheduler.load_jobs(path)}
     assert jobs["tradewatch-daily"].target_desc == "app_report:tradewatch.daily_summary"
-    assert not jobs["tradewatch-daily"].enabled
+    assert jobs["tradewatch-daily"].enabled
 
 
 # --- HTTP surface --------------------------------------------------------------

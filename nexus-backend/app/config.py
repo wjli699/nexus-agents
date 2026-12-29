@@ -27,9 +27,6 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "qwen3.5:9b"
 
-    # --- External APIs ---
-    alpha_vantage_api_key: str = ""
-
     # --- Telegram ---
     # Only this Telegram user may reach POST /handle. 0 = unset, which leaves
     # the endpoint open — fine for local curl/tests, NOT for a bot that's
@@ -59,9 +56,6 @@ class Settings(BaseSettings):
     apps_file: str = "config/apps.yaml"
 
     # --- Heartbeats ---
-    # Stock (M2): a watchlist ticker moving at least this many percent (up or
-    # down) on the day triggers an alert. Deterministic — no LLM.
-    heartbeat_move_threshold_pct: float = 5.0
     # Family (M3): the morning digest covers events/tasks from today through
     # today + this many days (plus any overdue tasks). 1 = today + tomorrow.
     family_digest_lookahead_days: int = 1

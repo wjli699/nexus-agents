@@ -27,7 +27,7 @@ class MessageRequest(BaseModel):
 
 
 class ClassifyResponse(BaseModel):
-    agent: str  # "stock" | "family" | "unknown"
+    agent: str  # "family" | a registered app | "unknown"
 
 
 class TextResponse(BaseModel):

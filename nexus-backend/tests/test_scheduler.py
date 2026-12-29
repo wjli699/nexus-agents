@@ -43,12 +43,12 @@ def _registry(result=None, exc=None):
             raise exc
         return result if result is not None else {"alert": False}
 
-    return {"stock.heartbeat": target}
+    return {"demo.heartbeat": target}
 
 
 def _job(cron="0 14 * * 1-5", tz="America/Los_Angeles", result=None, exc=None, **kw) -> Job:
     raw = {"name": "j", "cron": cron, "tz": tz,
-           "target": {"type": "internal", "name": "stock.heartbeat"}, **kw}
+           "target": {"type": "internal", "name": "demo.heartbeat"}, **kw}
     return parse_job(raw, _registry(result, exc))
 
 
@@ -78,9 +78,9 @@ def test_load_jobs_skips_bad_and_duplicate_entries(tmp_path: Path):
     f.write_text("""
 jobs:
   - {name: good, cron: "0 14 * * 1-5", tz: America/Los_Angeles,
-     target: {type: internal, name: stock.heartbeat}}
-  - {name: bad, cron: "nope", target: {type: internal, name: stock.heartbeat}}
-  - {name: good, cron: "0 9 * * *", target: {type: internal, name: stock.heartbeat}}
+     target: {type: internal, name: demo.heartbeat}}
+  - {name: bad, cron: "nope", target: {type: internal, name: demo.heartbeat}}
+  - {name: good, cron: "0 9 * * *", target: {type: internal, name: demo.heartbeat}}
 """)
     jobs = load_jobs(f, _registry())
     assert [j.name for j in jobs] == ["good"]
@@ -95,9 +95,10 @@ def test_shipped_schedule_file_parses_with_real_registry():
     path = Path(__file__).resolve().parents[2] / "config" / "schedule.yaml"
     jobs = load_jobs(path)
     names = {j.name for j in jobs}
-    assert {"stock-movers", "family-digest"} <= names
-    # Shipped disabled: n8n still runs these heartbeats (would double-send).
-    assert not any(j.enabled for j in jobs)
+    assert {"family-digest", "tradewatch-daily"} <= names
+    assert "stock-movers" not in names  # stock agent retired 2026-12-27
+    # family-digest stays off while n8n runs that heartbeat (would double-send).
+    assert {j.name for j in jobs if j.enabled} == {"tradewatch-daily"}
 
 
 # --- schedule math --------------------------------------------------------------
@@ -294,7 +295,7 @@ def test_list_and_run_endpoints():
     try:
         client = TestClient(app)
         jobs = client.get("/scheduler/jobs").json()["jobs"]
-        assert jobs[0]["name"] == "j" and jobs[0]["target"] == "internal:stock.heartbeat"
+        assert jobs[0]["name"] == "j" and jobs[0]["target"] == "internal:demo.heartbeat"
         body = client.post("/scheduler/jobs/j/run").json()
         assert body["last_status"] == "alerted" and body["runs"] == 1
         assert notifier.sent == ["hi"]

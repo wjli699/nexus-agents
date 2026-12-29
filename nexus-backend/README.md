@@ -12,8 +12,11 @@ check it before adding a route.
 `POST /handle` — **what n8n calls.** Runs the top-level router, dispatches
 to the chosen agent's `handle()`, returns `{text}`. n8n stays one HTTP call.
 
-`POST /router/classify` — just the routing step (`stock` | `family` |
-`unknown`), exposed for debugging. Local Ollama, one call.
+`POST /router/classify` — just the routing step (`family` | a registered
+app | `unknown`), exposed for debugging. Local Ollama, one call.
+
+Registered apps (Trade Watch, ...) are reached through the generic app hub:
+`docs/APPS.md`.
 
 `POST /agents/family/handle` — family hub: sub-classifies `event` vs
 `task`, then events `add`/`list`/`remove`/`next` (table `family_events`) or
@@ -26,21 +29,9 @@ Dates: the local model extracts the date *phrase* verbatim
 deterministically. Local models get weekday math wrong, so it never does
 the arithmetic. Unresolvable phrase → the agent asks for `YYYY-MM-DD`.
 
-`POST /agents/stock/handle` — command path: classify → route → dispatch to
-`check` (Alpha Vantage GLOBAL_QUOTE) / `add` (INSERT) / `remove`
-(DELETE … RETURNING) / `list` (SELECT). n8n is a 3-node workflow
-(`workflows/stock-agent-slim.json`) that POSTs here and replies.
-
-`POST /agents/stock/heartbeat` — proactive path (M2): scans the watchlist,
-returns `{"alert": false}` on a normal day or
-`{"alert": true, "text": "..."}` when a ticker moved at least
-`HEARTBEAT_MOVE_THRESHOLD_PCT` (default 5%) on the day. Detection and
-phrasing are both deterministic — no LLM. Optional `{"threshold_pct": N}`
-body overrides the default. n8n calls this on a Cron schedule and only
-messages Telegram when `alert` is true.
-
-DB-backed executors use bound params (`$1`), not the string-interpolated
-`UPPER('...')` SQL the n8n nodes used.
+The stock agent (`/agents/stock/*`, M1–M2) was retired on 2026-12-27; the
+standalone Trade Watch app replaces it. Its old `watchlist` table is left
+in existing databases, unused.
 
 ## Layout
 
@@ -49,12 +40,15 @@ app/
 ├── main.py            FastAPI app + lifespan (DB pool) + /health
 ├── config.py          env-var settings (mirrors compose Postgres vars)
 ├── db.py              asyncpg pool lifecycle
-├── llm.py             intent classification (Ollama call + defensive parse)
+├── llm.py             Ollama JSON call + defensive parse (shared by classifiers)
+├── router.py          stage 1 (agent or app) + stage 2 (app command + args)
+├── dispatch.py        message → Reply; slash.py, adapter.py, buttons.py for apps
+├── telegram.py        native gateway; notify.py outbound + /notify log
+├── scheduler.py       generic scheduler (H1)
 ├── agents/
-│   └── stock.py       classify + route + execute; per-action executors
-└── routers/
-    └── stock.py       /agents/stock/* — the stock agent HTTP surface
-tests/                 routing + parse tests (LLM call stubbed, no network)
+│   └── family.py      events + tasks
+└── routers/           HTTP surface: root (/handle), family, apps, scheduler
+tests/                 LLM and HTTP stubbed, no network
 ```
 
 ## Run locally
