@@ -27,6 +27,10 @@ _BUILTIN_LINES = (
     "reminders, to-dos, chores\n"
 )
 
+# Without a way out, the model must pick a real destination, and off-topic
+# messages ("sing me a song") became family tasks.
+_UNKNOWN_LINE = "- unknown: anything none of the above covers (small talk, other topics)\n"
+
 ROUTE_PROMPT = (
     "Route this message to one agent. Reply JSON only, no other text: "
     '{{"agent": "{choices}"}}.\n'
@@ -56,8 +60,9 @@ def _app_line(m: Manifest) -> str:
 
 
 def route_prompt(message: str, apps: Sequence[Manifest] = ()) -> str:
-    names = sorted(AGENTS) + [m.name for m in apps if m.name not in AGENTS]
-    lines = _BUILTIN_LINES + "".join(_app_line(m) for m in apps if m.name not in AGENTS)
+    names = sorted(AGENTS) + [m.name for m in apps if m.name not in AGENTS] + ["unknown"]
+    lines = (_BUILTIN_LINES + "".join(_app_line(m) for m in apps if m.name not in AGENTS)
+             + _UNKNOWN_LINE)
     return ROUTE_PROMPT.format(choices="|".join(names), lines=lines, message=message)
 
 

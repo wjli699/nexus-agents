@@ -358,7 +358,8 @@ def test_long_text_is_truncated(hub, fake):
 def test_route_prompt_lists_apps_from_manifest(hub):
     reg, _ = hub
     p = agent_router.route_prompt("hi", [e.manifest for e in reg.ready()])
-    assert "family|fakeapp|otherapp" in p
+    assert "family|fakeapp|otherapp|unknown" in p
+    assert "- unknown: anything none of the above covers" in p
     assert "- stock:" not in p
     assert "- fakeapp: Stock monitoring and portfolio e.g. \"how's NVDA doing\"" in p
 
