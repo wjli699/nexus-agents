@@ -36,6 +36,10 @@ n8n calls this first, then dispatches the raw message to the chosen agent's
 This is the actual v0.1 scope. Everything else in this doc is roadmap
 context, not required to ship.
 
+> **Retired 2026-12-27.** The `/agents/stock/*` endpoints below were removed
+> with the stock agent; the standalone Trade Watch app replaces them. Kept
+> as the historical M1 spec.
+
 ### 1.1 Classify
 ```
 POST /agents/stock/classify

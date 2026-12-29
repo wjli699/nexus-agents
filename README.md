@@ -2,13 +2,15 @@
 
 Nexus is a self-hosted, mobile-first personal automation system. One Telegram bot
 routes messages to small, purpose-built agents that track different parts of
-life — starting with stock watchlist tracking, and designed to expand into
-home/family logistics, general task tracking, news curation, and ongoing
-project progress.
+life — family/household logistics built in, and standalone apps (first:
+Trade Watch, for stocks) connected by manifest. Designed to expand into
+task tracking, news curation and project progress; long-term direction in
+[`docs/LONG-TERM-ROADMAP.md`](docs/LONG-TERM-ROADMAP.md).
 
-Built with n8n as the orchestrator, running on a home mini PC, reachable from
-anywhere via Tailscale, with an LLM (local or cloud) doing lightweight
-intent classification and summarization.
+Runs on a home mini PC (FastAPI backend + Postgres, Docker Compose),
+reachable from anywhere via Tailscale, with a local LLM doing lightweight
+routing and extraction. The backend receives Telegram itself (native
+gateway); n8n remains only for the Google Calendar/Gmail imports.
 
 > This repo doubles as a build log. If you're setting up something similar,
 > the [`docs/JOURNAL.md`](docs/JOURNAL.md) walks through what actually broke
@@ -61,7 +63,9 @@ service) without rewriting the agent logic.
 - [x] Stock agent — `add` / `remove` / `list` (Postgres-backed watchlist)
 - [x] Stock agent logic migrated to a Python (FastAPI) backend; n8n is now
       a 3-node thin layer (Trigger → HTTP Request → Reply). See `nexus-backend/`
-- [x] Stock agent — scheduled/proactive alerts (heartbeat, M2)
+- [x] Stock agent — scheduled/proactive alerts (heartbeat, M2).
+      **Retired 2026-12-27**: stocks moved to the standalone Trade Watch app
+- [x] Native Telegram gateway: the backend receives Telegram directly (owner only)
 - [x] Home/family agent (events, to-dos, Calendar/Gmail import)
 - [x] Generic scheduler (H1, [`docs/SCHEDULER.md`](docs/SCHEDULER.md))
 - [x] App hub (H2): standalone apps connect by manifest, with routing, slash
@@ -90,16 +94,12 @@ nexus/
 │       ├── docker-compose.ollama-local.yml       Ollama on same host, no Tailscale
 │       └── docker-compose.ollama-tailscale.yml   Ollama as Tailscale sidecar (separate host)
 ├── sql/
-│   └── init.sql                       watchlist table + future agent tables
+│   └── init.sql                       agent + hub tables (idempotent)
 ├── workflows/
-│   ├── workflows.json                 exported live n8n workflows (see docs/EXPORTING.md)
-│   ├── agent-slim.json                Telegram → POST /handle → reply (all agents)
-│   ├── stock-heartbeat.json           Cron → stock heartbeat → alert if a ticker moved
+│   ├── agent-slim.json                Telegram → POST /handle → reply (unpublished; rollback only)
 │   ├── family-heartbeat.json          Cron → family heartbeat → morning digest if any
 │   ├── family-calendar-import.json    Cron → Google Calendar → /agents/family/import
 │   └── family-gmail-import.json       Cron → Gmail → extract → Telegram confirm prompt
-├── scripts/
-│   └── parity_check.py                backend vs n8n behaviour check (Milestone 1)
 └── docs/
     ├── JOURNAL.md                     what we actually hit building this, in order
     ├── MILESTONES.md                  roadmap / checklist

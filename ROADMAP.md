@@ -15,7 +15,9 @@ required.** Milestones 4-8 below exist to make that sentence true. M9+
 (Project agent, News agent, everything in Backlog) are explicitly
 post-alpha — do not pull from them until the true north above is met.
 
-**One deliberate exception (2026-09-29): M4.5, the portfolio agent.** It is
+**One deliberate exception (2026-09-29): M4.5, the portfolio agent.**
+*(Superseded 2026-12-27: the portfolio lives in Trade Watch and the
+registry became H2; see M4.5.)* It is
 owner-only work that does not advance the true north, and it is scheduled
 before the alpha packaging milestones anyway — the owner's call, made
 knowingly. The reasons it is worth the delay: it retires a second always-on
@@ -72,7 +74,7 @@ real, all Backlog or M9+, none of them block the true north above.
 
 ---
 
-## Milestone 1: Python Backend Migration (Stock Agent) — DONE
+## Milestone 1: Python Backend Migration (Stock Agent) — DONE (agent retired 2026-12-27)
 Goal: move existing working n8n logic into a real, testable Python service.
 No new functionality — this is a straight port, verified against current
 n8n behavior at each step.
@@ -114,8 +116,8 @@ Goal: proactive alerts, not just reactive commands.
       message if `alert: true` (`workflows/stock-heartbeat.json`; default
       is one midday run/weekday — Alpha Vantage free tier is 25 req/day and
       each run is one request per ticker, see `docs/HEARTBEAT.md`)
-- [ ] Verify "quiet on a normal day" behavior — run for a full day, confirm
-      no spam when nothing notable happens (steps in `docs/HEARTBEAT.md`)
+- [x] ~~Verify "quiet on a normal day" behavior~~ **Superseded 2026-12-27:** the stock agent
+      and its heartbeat were retired; Trade Watch's `daily_summary` is quiet on a quiet day
 - [x] Document the pattern as reusable for future agents — `docs/HEARTBEAT.md`
       (linked from README)
 
@@ -208,15 +210,17 @@ switching `urllib` for `httpx` and threads for asyncio.
       they keep working. **Done 2026-12-19:** "Nexus Agent (slim)"
       unpublished, `TELEGRAM_GATEWAY_ENABLED=true`, owner-only (other
       senders are ignored). Gateway sends retry a failed connect (1 s, 3 s)
-- [ ] Parity check the same way M1 did (`scripts/parity_check.py`): every
-      existing stock and family command works through the poller
-- [ ] `app/scheduler.py` — in-process asyncio scheduler, timezone-aware via
-      `GENERIC_TIMEZONE`, replacing the stock heartbeat, family heartbeat
-      and calendar-import cron triggers
-- [ ] Decommission `workflows/agent-slim.json`, `stock-heartbeat.json`,
-      `family-heartbeat.json` once the gateway covers them 1:1
+- [ ] Parity check through the gateway: every family command (and the
+      Gmail "confirm N / skip N" replies) works as it did via n8n.
+      (`scripts/parity_check.py` was stock-only and was removed with it)
+- [x] ~~`app/scheduler.py` in-process scheduler~~ **Superseded 2026-12-27:** done as H1
+- [ ] Decommission `workflows/agent-slim.json` (unpublished; kept as the
+      rollback) and `family-heartbeat.json` once the gateway has run cleanly
+      for a while. `stock-heartbeat.json` was removed 2026-12-27
 - [ ] `app/changes.py` — the shared proposal → Confirm/Cancel → write →
-      audit → undo pipeline, ported from `orch/changes.py`. An `audit_log`
+      audit → undo pipeline, ported from `orch/changes.py`. *(2026-12-27:
+      apps do their own confirms through the contract, so only the family
+      agent would use this. Skip it if family moves to the N7 Events app.)* An `audit_log`
       table in Postgres (add to `sql/init.sql`) replaces JSONL; "before"
       copies go in a JSONB column
 - [ ] Keep the semantics exactly: re-check the data fingerprint at confirm
@@ -235,7 +239,7 @@ Pulled forward from M4's `app/scheduler.py` item, generalized.
       no overlapping runs of the same job, misfire policy (skip runs missed
       while the backend was down; never burst-replay them)
 - [x] Job = target + gate + delivery. Targets: an **internal function**
-      (`stock.heartbeat`, `family.heartbeat`) or an **http** endpoint (any
+      (`family.heartbeat`; `stock.heartbeat` until 2026-12-27) or an **http** endpoint (any
       app report URL + bearer token). `app_report` (resolved from a manifest)
       comes with H2. The gate is the `{alert, text}` contract
 - [x] Jobs in `config/schedule.yaml` (`docs/SCHEDULER.md`)
@@ -245,9 +249,10 @@ Pulled forward from M4's `app/scheduler.py` item, generalized.
 - [ ] Persistent run history (`job_runs` table)
 - [x] Delivery via Telegram `sendMessage` without taking over the webhook
       (`TELEGRAM_GATEWAY_ENABLED=false`), so the scheduler works while n8n receives
-- [ ] (Optional, owner: n8n stays until it must go) switch the stock/family
-      heartbeats from n8n to the shipped, disabled `stock-movers` /
-      `family-digest` jobs. The calendar import stays in n8n (Google login, see M4.6)
+- [ ] (Optional) run the family digest from the shipped, disabled
+      `family-digest` job. The stock half is done: `stock-movers` was removed
+      with the stock agent, and `tradewatch-daily` is enabled (2026-12-27).
+      The calendar import stays in n8n (Google login, see M4.6)
 - [x] Tests: cron/timezone edge cases (DST), misfire skip, overlap, gate,
       failure/recovery notices, http target, endpoints (28 tests)
 
@@ -276,7 +281,8 @@ read-only registry items in M4.5 (portfolio becomes one consumer).
       (`tradewatch-daily`, shipped disabled)
 - [x] Operator doc: `docs/APPS.md`
 - [ ] A reference "hello" app in `examples/hello-app/` that passes the
-      guide's contract test; it's the template for new apps
+      guide's contract test; it's the template for new apps. *(Now the first
+      item of N1.)*
 - [x] Docs: JOURNAL note on `host.docker.internal` + `extra_hosts` for
       host-run apps on Linux
 
@@ -300,66 +306,18 @@ the first consumer. Any later host app — another tracker, a task board,
 whatever gets built next — reaches chat the same way: register, declare
 its read commands, done. See `CLAUDE.md`'s PORTFOLIO-MERGE revision notes.
 
-- [ ] A registered-apps config read at startup: per app, name, base URL,
-      health path, optional tailnet port, and a `commands` map of read
-      command name -> `{method, path}`. Model the supervisor fields on
-      `reference/.../config/apps.json`; the `commands` map is new (owner
-      decision, 2026-09-30) and is what makes the registry reusable for
-      apps beyond portfolio, not just supervisor metadata
-- [ ] A generic command adapter: given a classified app + command name,
-      look up the manifest entry, call the app's endpoint, return the JSON
-      as chat text. This is what lets a brand-new read-only app answer chat
-      queries with zero nexus-backend commits — just a manifest file next
-      to it. Portfolio's `/summary` / `/holdings` / `/growth` /
-      `/history` are the first commands to go through it
-- [ ] Reaching a host app from the backend container needs
-      `host.docker.internal` plus `extra_hosts: ["host.docker.internal:
-      host-gateway"]` on Linux — verify and write it down in JOURNAL
-- [ ] **Each registered app declares its own fixed command set, in its
-      manifest.** This is the constraint that keeps the registry from
-      becoming the open-ended "tool execution with full user permissions"
-      pattern `CLAUDE.md` decision 4 rejects. A registry that can call
-      anything is exactly what this project promises not to be
-- [ ] Read-only supervisor parts only, per PORTFOLIO-MERGE decision 6:
-      `/status` (health checks) and `/open` (Tailscale Serve links). No
-      start/stop — that needs the Docker socket, which is root-equivalent
-- [ ] `app/agents/portfolio.py` — owns the *write* path only: parses
-      free-text edits into typed ops behind the Confirm gate. `calc.py`,
-      `ops.py`, `views.py` port almost unchanged (pure Python); the tracker
-      client switches to async `httpx`. Read commands go through the
-      generic manifest adapter above, not bespoke handlers here
-- [ ] **Local Ollama parses the free-text edits, not the Claude API**
-      (owner decision — supersedes PORTFOLIO-MERGE decision 3; no
-      `ANTHROPIC_API_KEY`). The tool-use JSON schema becomes a JSON-only
-      prompt in the existing `app/llm.py` style: `temperature: 0`,
-      `"think": false`, few-shot examples. Every write already requires an
-      explicit Confirm press, which is what makes a smaller model safe here
-- [ ] Accuracy probe first, like the M3 date probe (11/11) — the portfolio
-      op set (buy/sell/targets/deposits/T-bills) is far richer than
-      `check/add/remove/list`, and this is the real risk in the milestone.
-      If a local model can't hold it, *that* is the concrete case for
-      reopening the Claude API decision
-- [ ] Add `portfolio` to `AGENTS` in `app/router.py` and to the router
-      prompt (holdings, allocation, rebalancing, buys/sells, deposits,
-      T-bills)
-- [ ] Commands: fixed/read commands go through the generic manifest
-      adapter — `/summary`, `/holdings`, `/growth`, `/history`, `/refresh`,
-      `/snapshot`, `/undo`, `/open`, `/status`; free-text edits (buy, sell,
-      set targets, deposits, T-bills) go through the bespoke
-      classify-parse-Confirm path in `app/agents/portfolio.py`
-- [ ] Port the 16 tests from `reference/.../orchestrator/tests/` to pytest,
-      plus the test that runs the UI's JS under node and compares — the
-      bot's math must match the tracker UI exactly
-- [ ] Preserve, from PORTFOLIO-MERGE "Things to preserve": UTC snapshot
-      dates (not `GENERIC_TIMEZONE`); T-bills as manual holdings (qty =
-      face ÷ 100); weighted-average cost on buys into an existing holding;
-      refresh-prices-first ordering; the tracker's `rev` revision check on
-      every write; percentages-only in chat unless `show_amounts_in_chat`;
-      and **no quantities or dollar values in any LLM prompt**
-- [ ] The real `data/` folder is copied from the Mac by hand and must never
-      be committed — add it to `.gitignore` before it exists
-- [ ] Once verified end-to-end: run `scripts/uninstall_service.sh` on the
-      Mac to remove the launchd orchestrator (owner confirmed)
+**Superseded 2026-12-27:** this milestone's goals were met another way.
+- [x] Registered-apps config, generic command adapter, manifest-declared
+      fixed command sets, `/status`: built as **H2** (`config/apps.yaml`,
+      `docs/APPS.md`), for reads *and* confirmed writes
+- [x] `host.docker.internal` / cross-compose networking: JOURNAL #14
+- [x] ~~`app/agents/portfolio.py`, local-LLM edit parsing, accuracy probe,
+      router entry, port of the 16 orchestrator tests, "things to
+      preserve"~~: the portfolio lives in the **Trade Watch** app (its own
+      repo, CSV import per broker), reached through H2. No portfolio agent
+      in the hub
+- [ ] (Owner, on the Mac) remove the old launchd orchestrator with
+      `scripts/uninstall_service.sh` once Trade Watch's portfolio is trusted
 
 ## Milestone 4.6: Leave n8n, part 2 — Google imports + decommission
 The hardest part to leave n8n, so it is deliberately last.
@@ -434,11 +392,11 @@ separate single-purpose bots" tangible from day one.
       daily digest instead of separate per-agent pings — still silent
       when nothing anywhere is notable
 - [ ] First-message onboarding: a brand-new chat's first reply explains
-      what the bot can do and prompts a first action (add a ticker / add
-      an event) — zero new integrations, pure UX polish
-- [ ] `/help` prints each agent's fixed command set explicitly —
+      what the bot can do and prompts a first action (ask about a ticker /
+      add an event) — zero new integrations, pure UX polish
+- [x] `/help` prints each agent's fixed command set explicitly —
       reinforces the "scoped, not open-ended" safety story in-product,
-      not just in docs
+      not just in docs (done in H2: `/help` lists every app's declared commands)
 
 ---
 
@@ -457,9 +415,10 @@ own plan doc when it starts.
 - [ ] Each app is limited to its own folder; documented and tested
 
 ### N2: Trade Watch as the reference complex app
-- [ ] Phase 3 step 2: retire the in-hub stock agent, unpublish n8n "Stock Heartbeat"
-- [ ] Phase 3 step 3: enable `tradewatch-daily` once `daily_summary` is declared
-- [ ] Trade Watch joins `docker_default` permanently (its repo; JOURNAL #14)
+- [x] Telegram gateway cutover (2026-12-19)
+- [x] Phase 3 step 2: retire the in-hub stock agent, unpublish n8n "Stock Heartbeat" (2026-12-27)
+- [x] Phase 3 step 3: enable `tradewatch-daily` (2026-12-27)
+- [x] Trade Watch joins `docker_default` permanently (its `compose.yaml`, network `hub`)
 - [ ] Its UI is reachable inside the desktop and mobile apps via the hub (with N4/N5)
 
 ### N3: Coding agent (app builder)
@@ -513,9 +472,8 @@ Generalized from the old "Home Project Tracker" — any big multi-step effort
       software-type projects — separate sub-milestone, not required
 
 ## Milestone 9.5: Task subcommands in the stock agent
-- [ ] `/agents/stock/handle` recognises `task` intents, delegates to
-      `tasks.py` with `domain='stock'` ("research NVDA earnings",
-      "design trading schedule")
+- [x] ~~`/agents/stock/handle` recognises `task` intents~~ **Superseded 2026-12-27:** the stock
+      agent was retired. Stock to-dos would be a Trade Watch feature
 
 ## Milestone 10: News Curation Agent
 - [ ] RSS ingestion
@@ -523,9 +481,9 @@ Generalized from the old "Home Project Tracker" — any big multi-step effort
 - [ ] Heartbeat: scheduled digest delivery
 
 ## Backlog / Not Scheduled
-- [ ] **Trade Watch** standalone app: own repo, own milestones T0–T7, see
-      `docs/apps/TRADEWATCH-PLAN.md`. Connects through H2. Retires the
-      in-hub stock agent once it covers `check/add/remove/list` + heartbeat
+- [x] **Trade Watch** standalone app: own repo, own milestones T0–T7, see
+      `docs/apps/TRADEWATCH-PLAN.md`. Connected through H2 (2026-12-18); the
+      in-hub stock agent was retired 2026-12-27. Further work is tracked in N2
 - [ ] **Edge LLM track: Qwen4-35B-A3B on the Qualcomm IQ9 (`aimiq9`).**
       Separate workstream (own branch/session), integrated only via
       `LLM_BASE_URL`. Needs an OpenAI-compatible mode in `app/llm.py`

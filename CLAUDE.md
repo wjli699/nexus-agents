@@ -9,8 +9,9 @@ conversation that led to this codebase.
 
 `nexus-agents` — a self-hosted, mobile-first personal multi-agent system.
 One Telegram bot routes messages to small, purpose-built agents that track
-different parts of life. Currently: a working stock watchlist agent.
-Planned: family/household, task tracking, home projects, news curation.
+different parts of life. Currently: a built-in family/household agent, and
+standalone apps connected by manifest (first: Trade Watch, which replaced
+the old stock agent on 2026-12-27).
 
 Full architecture rationale, roadmap, and API spec are in this repo:
 - `README.md` — architecture overview, what's built
@@ -25,17 +26,18 @@ Full architecture rationale, roadmap, and API spec are in this repo:
 
 ## Current state (as of this handoff)
 
-- Infra: Tailscale mesh (mini PC orchestrator + 2 MacBooks + a relay-based
-  Ollama server), n8n running on the mini PC via Docker Compose, Postgres
-  alongside it, Telegram bot fully wired and working
-- Stock agent is **fully working inside n8n**: Trigger → LLM classify
-  (local Ollama, `qwen3.5:9b`, requires `"think": false` in the request
-  body or JSON lands in the wrong response field) → parse → Switch →
-  4 branches (check/add/remove/list), all tested and working
-- **In progress**: migrating this n8n logic into a Python (FastAPI) backend
-  so n8n becomes a thin trigger layer (Trigger → HTTP Request → Reply),
-  per `api-spec-v0.1.md`. This is Milestone 1 in `ROADMAP.md`.
-- Not yet built: heartbeat/proactive alerts, any agent beyond stock
+- Infra: Tailscale mesh (mini PC `atriva-svc` + MacBooks + a relay-based
+  Ollama server, `qwen3.5:9b`). Docker Compose on the mini PC: nexus-backend,
+  Postgres, n8n. Trade Watch runs in its own compose project, joined to
+  the hub's network.
+- nexus-backend owns Telegram (native gateway, owner only, since
+  2026-12-19), routing, the generic scheduler (H1) and the app hub (H2:
+  manifests, slash commands, buttons, `/notify`).
+- Built-in agent: family (events, tasks, Calendar/Gmail import). The stock
+  agent was retired 2026-12-27; Trade Watch (separate repo) covers stocks.
+- n8n is left only for the Google Calendar and Gmail import crons (M4.6
+  moves them). Deploy steps and box details: `docs/APPS.md`, `docs/JOURNAL.md`.
+- Next: ROADMAP.md (M4.6, then the long-term N tracks).
 
 ## Key architectural decisions (don't relitigate these without cause)
 
@@ -51,7 +53,7 @@ Full architecture rationale, roadmap, and API spec are in this repo:
    frontier model. See README's "Local LLM vs Claude API" section.
 
 3. **Each agent has a small, explicit, fixed command set** — not
-   open-ended natural language capability. E.g. stock agent only supports
+   open-ended natural language capability. E.g. the (retired) stock agent only supported
    `check/add/remove/list`. This was a deliberate scope decision, not a
    limitation to "fix" — see the design discussion that led to
    `docs/MILESTONES.md`'s "explicitly out of scope" notes per phase.

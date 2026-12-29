@@ -161,6 +161,9 @@ Message: <the user's message>
 
 ## 9. Build the stock agent
 
+> Historical: the stock agent was retired on 2026-12-27 (Trade Watch
+> replaces it). Kept for reference on the original n8n build.
+
 See `docs/MILESTONES.md` Phase 1 for the exact node sequence:
 HTTP Request (LLM) → Code (parse JSON, with fallback) → Switch (route on
 action) → per-branch logic (Alpha Vantage lookup / Postgres read-write) →
