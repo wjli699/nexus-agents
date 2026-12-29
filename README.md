@@ -134,10 +134,10 @@ docker compose up -d
 
 # 5. Make it reachable on your tailnet (no public URL needed since the
 #    hub long-polls Telegram; Funnel was turned off 2026-12-28)
-sudo tailscale serve --bg --https=443 http://127.0.0.1:5678
+sudo tailscale serve --bg --https=5678 http://127.0.0.1:5678
 
 # 6. Open the editor
-open https://<your-tailnet-hostname>.ts.net
+open https://<your-tailnet-hostname>.ts.net:5678
 ```
 
 Then follow `docs/SETUP.md` from the "Build the Telegram bot" section onward.

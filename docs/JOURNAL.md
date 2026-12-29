@@ -300,3 +300,18 @@ redirect is followed by your browser, which is on the tailnet; Google
 never calls n8n directly. Do the re-auth from a tailnet device.
 
 To restore Funnel: `sudo tailscale funnel --bg --https=443 http://127.0.0.1:5678`.
+
+**Port layout since 2026-12-29** (all tailnet-only):
+
+| URL | Goes to |
+|---|---|
+| `https://atriva-svc…ts.net/` | Trade Watch (127.0.0.1:8100) |
+| `:8100` | Trade Watch (kept so old Chart buttons still work) |
+| `:5678` | n8n editor (127.0.0.1:5678) |
+| `:8443` | 127.0.0.1:8011 |
+
+n8n's `WEBHOOK_URL` in `docker/.env` moved to `https://…ts.net:5678/`
+(then `docker compose up -d n8n`). Its startup log prints the editor URL,
+which confirms the change. If Google asks n8n to sign in again and
+rejects the redirect, add the `:5678` callback URL that the n8n credential
+screen shows to the OAuth client's redirect URIs in Google Cloud.
