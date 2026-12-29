@@ -32,7 +32,7 @@ _NAME = re.compile(r"^[a-z0-9_-]+$")
 _MANIFEST_TIMEOUT = 5.0
 _RETRY_MISSING_AFTER = timedelta(seconds=60)
 # Built-in agents and router sentinels; an app can't shadow them.
-RESERVED_NAMES = {"stock", "family", "unknown", "hub"}
+RESERVED_NAMES = {"family", "unknown", "hub"}
 
 
 class AppConfigError(ValueError):

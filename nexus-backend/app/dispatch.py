@@ -5,7 +5,7 @@ by `POST /handle` (n8n, curl, tests).
 
     /slash …          → app/slash.py, no LLM
     anything else     → router stage 1: built-in agent or registered app
-      built-in agent  → its own handler (stock, family)
+      built-in agent  → its own handler (family)
       app             → router stage 2 (command + raw args) → typed args
                         → adapter (preview first if the command is `confirm`)
 """
@@ -19,14 +19,13 @@ from . import adapter, apps, slash
 from . import router as agent_router
 from .adapter import Caller, Reply
 from .agents import family as family_agent
-from .agents import stock as stock_agent
 from .args import ArgError, coerce_args
 
 log = logging.getLogger(__name__)
 
 UNKNOWN = (
-    "I can help with stocks (prices, watchlist) or family (events, to-dos). "
-    'Try "AAPL price" or "add task ...". /help lists everything.'
+    "I can help with family (events, to-dos) and your connected apps. "
+    "/help lists everything they can do."
 )
 
 
@@ -41,8 +40,6 @@ async def process_message(message: str, caller: Caller = Caller()) -> Reply:
 
     manifests = [e.manifest for e in registry.ready()] if registry else []
     dest = await agent_router.classify(message, manifests)
-    if dest == "stock":
-        return Reply(await stock_agent.handle(message))
     if dest == "family":
         return Reply(await family_agent.handle(message))
 

@@ -3,18 +3,13 @@
 # Each job: cron (5 fields, in `tz`) → target → only {alert: true} is sent.
 # Edit, then: docker compose restart nexus-backend
 #
-# The stock/family jobs below ship DISABLED because n8n still runs the same
-# heartbeats (workflows/stock-heartbeat.json, family-heartbeat.json).
-# Enabling both would send every alert twice. To move one off n8n:
-# unpublish the n8n workflow first, then set enabled: true here.
+# family-digest ships DISABLED because n8n still runs the same heartbeat
+# (workflows/family-heartbeat.json); enabling both would send it twice.
+# To move it off n8n: unpublish the n8n workflow first, then enable it here.
+# (The stock agent and its stock-movers job were retired 2026-12-27;
+# Trade Watch covers stocks.)
 
 jobs:
-  - name: stock-movers
-    cron: "0 14 * * 1-5"          # 14:00 PT weekdays, after the close
-    tz: America/Los_Angeles
-    target: {type: internal, name: stock.heartbeat}
-    enabled: false
-
   - name: family-digest
     cron: "0 7 * * *"
     tz: America/Los_Angeles
@@ -22,10 +17,10 @@ jobs:
     enabled: false
 
   # A registered app's report (config/apps.yaml + the app's manifest).
-  # Off until Trade Watch declares `daily_summary`; ROADMAP H2 / Phase 3.
+  # Weekdays 13:30 PT, after the close; Trade Watch stays quiet on a quiet day.
   - name: tradewatch-daily
     cron: "30 13 * * 1-5"
     tz: America/Los_Angeles
     target: {type: app_report, app: tradewatch, report: daily_summary}
     timeout_s: 45
-    enabled: false
+    enabled: true

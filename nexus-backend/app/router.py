@@ -3,7 +3,7 @@
 Two stages, both local Ollama:
 
 1. `classify(message, apps)` picks a destination: a built-in agent
-   (stock, family) or a registered app, described to the model by its
+   (family) or a registered app, described to the model by its
    manifest `description` and `router_examples`.
 2. `pick_command(message, manifest)` picks one of that app's visible
    (non-hidden) commands and extracts raw args. The caller types them with
@@ -20,10 +20,9 @@ from typing import Optional, Sequence
 from . import llm
 from .manifest import Manifest
 
-AGENTS = {"stock", "family"}
+AGENTS = {"family"}
 
 _BUILTIN_LINES = (
-    "- stock: stock prices, tickers, watchlist, market moves, trading\n"
     "- family: household events, appointments, birthdays, dates, "
     "reminders, to-dos, chores\n"
 )

@@ -10,7 +10,7 @@
 #   notify_token_env  env var holding the token the app must present on
 #                     POST /notify (the app's NEXUS_NOTIFY_TOKEN)
 #
-# Names are [a-z0-9_-]+ and can't be stock, family, unknown or hub.
+# Names are [a-z0-9_-]+ and can't be family, unknown or hub.
 
 apps:
   - name: tradewatch

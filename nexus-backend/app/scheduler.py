@@ -6,7 +6,7 @@ A job = schedule + target + gate + delivery:
   timezone (DST-correct; croniter works on tz-aware datetimes)
 - **target**: something that returns the heartbeat contract
   `{"alert": bool, "text": str | None}`:
-    - `internal`: a named function in this backend (`stock.heartbeat`, ...)
+    - `internal`: a named function in this backend (`family.heartbeat`)
     - `http`: any URL with an optional bearer token
     - `app_report`: a report declared in a registered app's manifest
       (config/apps.yaml + `GET /nexus/manifest`), resolved at run time
@@ -57,10 +57,9 @@ _MAX_SLEEP_S = 30.0  # re-check at least this often (clock jumps, new jobs)
 
 def _internal_registry() -> dict[str, TargetFn]:
     # Imported lazily so this module has no import-time dependency on agents.
-    from .agents import family, stock
+    from .agents import family
 
     return {
-        "stock.heartbeat": lambda: stock.heartbeat(),
         "family.heartbeat": lambda: family.heartbeat(),
     }
 

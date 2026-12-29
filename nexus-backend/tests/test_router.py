@@ -16,7 +16,7 @@ client = TestClient(app)
 @pytest.mark.parametrize(
     "model_output, expected",
     [
-        ({"agent": "stock"}, "stock"),
+        ({"agent": "stock"}, "unknown"),  # retired 2026-12-27
         ({"agent": "family"}, "family"),
         ({"agent": "weather"}, "unknown"),
         ({}, "unknown"),
@@ -60,7 +60,8 @@ def test_handle_unknown_agent_returns_help(monkeypatch):
 
     monkeypatch.setattr(agent_router, "classify", route)
     resp = client.post("/handle", json={"message": "sing me a song"})
-    assert "stocks" in resp.json()["text"] and "family" in resp.json()["text"]
+    text = resp.json()["text"]
+    assert "family" in text and "/help" in text and "stocks" not in text
 
 
 # --- owner check -----------------------------------------------------------
