@@ -19,6 +19,7 @@ client = TestClient(app)
         ({"agent": "stock"}, "unknown"),  # retired 2026-12-27
         ({"agent": "family"}, "family"),
         ({"agent": "weather"}, "unknown"),
+        ({"agent": "unknown"}, "unknown"),
         ({}, "unknown"),
         (None, "unknown"),
     ],
