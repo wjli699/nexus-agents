@@ -7,6 +7,12 @@ that name on whichever registered app declares it. `slash_aliases` in
 config/apps.yaml maps short forms (e.g. `t: ticker`, `perf: performance`).
 If two apps declare the same name, `/<app>:<command>` picks one.
 
+`slash_fallback` in config/apps.yaml names a command that an otherwise
+unknown bare `/<word>` runs with the word as its argument (e.g.
+`slash_fallback: ticker` makes `/tsla` = `/ticker tsla`). Real commands and
+aliases always win; if the word isn't a valid argument (say, not a ticker)
+the reply is the usual "Unknown command".
+
 Args: `key=value` tokens fill by name; bare tokens fill the command's args
 in declared order, the last arg taking the rest of the line — so
 `/t nvda` → ticker=NVDA and `/remind next friday` → a date arg of
@@ -97,12 +103,28 @@ async def handle(text: str, registry: Optional[Registry], caller: Caller, today:
         return Reply(f"Unknown command /{head}. /help lists commands.")
     found, err = _resolve(registry, head)
     if found is None:
-        return Reply(err)
+        return await _fallback(registry, head, tokens, caller, today, err)
     entry, cmd = found
     try:
         args = coerce_args(cmd, _raw_args(cmd, tokens), today, strict=True)
     except ArgError as exc:
         return Reply(str(exc))
+    return await adapter.run(registry, entry, cmd, args, caller)
+
+
+async def _fallback(registry: Registry, head: str, tokens: list[str], caller: Caller,
+                    today: date, err: str) -> Reply:
+    """`/<word>` with no args and no matching command → the fallback command."""
+    if not registry.slash_fallback or tokens or not head or ":" in head:
+        return Reply(err)
+    found, _ = _resolve(registry, registry.slash_fallback)
+    if found is None:
+        return Reply(err)
+    entry, cmd = found
+    try:
+        args = coerce_args(cmd, _raw_args(cmd, [head]), today, strict=True)
+    except ArgError:
+        return Reply(err)
     return await adapter.run(registry, entry, cmd, args, caller)
 
 
@@ -122,6 +144,8 @@ def help_text(registry: Optional[Registry]) -> str:
         if registry.slash_aliases:
             parts.append("Shortcuts: " + ", ".join(
                 f"/{k} = /{v}" for k, v in sorted(registry.slash_aliases.items())))
+        if registry.slash_fallback:
+            parts.append(f"Any other /<word> runs /{registry.slash_fallback} <word>.")
     return "\n\n".join(parts)
 
 

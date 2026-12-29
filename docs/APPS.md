@@ -28,7 +28,8 @@ when the hub started is retried automatically, at most once a minute, when a mes
 | plain words | Router stage 1 picks a built-in agent or an app (manifest `description` + `router_examples`). Stage 2 picks a visible command and raw args. Args are then typed: tickers upper-cased, `date` resolved by `app/dates.py`. Two LLM calls, about 6 s |
 | `/<command> [args]` | Runs that command on whichever app declares it, with no LLM call. Positional args fill in declared order, and the last one takes the rest of the line. `key=value` also works |
 | `/<app>:<command>` | Same, when two apps declare the same command name |
-| `/t`, `/perf` | `slash_aliases` in `config/apps.yaml` |
+| `/t`, `/q`, `/port`, `/perf`, `/mov`, `/sig`, `/sug` | `slash_aliases` in `config/apps.yaml` |
+| `/<word>` (no args, not a command or alias) | `slash_fallback` in `config/apps.yaml` runs that command with the word as its argument: `/tsla` = `/ticker tsla`. A word that isn't a valid argument gets "Unknown command". A ticker that collides with a shortcut (e.g. `T`) needs `/t t` |
 | `/help` | Every app's visible commands |
 | `/status` | Each app's `/health`: version, status, `issues`, manifest errors. Also scheduler failures |
 | `/reload` | Re-reads `apps.yaml` and refetches every manifest |
