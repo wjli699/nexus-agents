@@ -19,6 +19,7 @@ from typing import Optional, Protocol
 
 import httpx
 
+from . import richtext
 from .config import get_settings
 
 log = logging.getLogger(__name__)
@@ -54,13 +55,15 @@ async def post_telegram(client, url: str, payload: dict,
 
 
 class Notifier(Protocol):
-    async def send(self, text: str, reply_markup: Optional[dict] = None) -> None: ...
+    async def send(self, text: str, reply_markup: Optional[dict] = None,
+                   parse_mode: Optional[str] = None) -> None: ...
 
 
 class LogNotifier:
     """Fallback when no Telegram token/owner is configured: log, don't drop."""
 
-    async def send(self, text: str, reply_markup: Optional[dict] = None) -> None:
+    async def send(self, text: str, reply_markup: Optional[dict] = None,
+                   parse_mode: Optional[str] = None) -> None:
         log.warning("notify (no Telegram configured): %s", text)
 
 
@@ -74,12 +77,24 @@ class TelegramNotifier:
         self._transport = transport
         self._retry_delays = retry_delays
 
-    async def send(self, text: str, reply_markup: Optional[dict] = None) -> None:
+    async def send(self, text: str, reply_markup: Optional[dict] = None,
+                   parse_mode: Optional[str] = None) -> None:
+        if parse_mode and len(text) > _MAX_LEN:  # never cut through a tag
+            text, parse_mode = richtext.to_plain(text), None
         body: dict = {"chat_id": self._chat_id, "text": _truncate(text)}
+        if parse_mode:
+            body["parse_mode"] = parse_mode
         if reply_markup:
             body["reply_markup"] = reply_markup
         async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
             resp = await post_telegram(client, self._url, body, self._retry_delays)
+            if resp.status_code == 400 and parse_mode:
+                # Telegram couldn't parse the app's HTML: send it as plain text.
+                log.warning("sendMessage rejected %s text, resending as plain: %s",
+                            parse_mode, resp.text[:200])
+                body.pop("parse_mode")
+                body["text"] = _truncate(richtext.to_plain(text))
+                resp = await post_telegram(client, self._url, body, self._retry_delays)
             if resp.status_code == 400 and reply_markup:
                 # Telegram rejects the whole message over one bad button
                 # (e.g. a localhost URL). Deliver the text rather than nothing.

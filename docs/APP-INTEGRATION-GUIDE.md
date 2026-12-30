@@ -169,13 +169,44 @@ Served as JSON from `GET /nexus/manifest`. Example for a stock tracker:
 }
 ```
 
-- `text` (required): plain text, ≤ 3500 characters, already phrased for a
-  human. The hub sends it as is. Keep exact amounts out of `text` if you
-  don't want them in chat history.
+- `text` (required): ≤ 3500 characters, already phrased for a human. The
+  hub sends it as is. Keep exact amounts out of `text` if you don't want
+  them in chat history.
+- `format` (optional, added 2026-12-29 as change C1): `"plain"` (default)
+  or `"html"`. See "Text format" below.
 - `data` (optional): machine-readable, for future clients (desktop UI). Telegram ignores it.
 - `buttons` (optional, ≤ 6): either `command` + `args`, which must be a
   command in *your* manifest (the hub calls it when the button is pressed),
   or `url`.
+
+### Text format (`format`)
+
+Applies to every text an app sends: command `text`, confirm `preview`,
+report `text` and `/notify` `text`. Leave it out for plain text, sent as is
+(a `<` or `&` is fine).
+
+With `"format": "html"` the hub sends the text to Telegram with
+`parse_mode=HTML`. Use only Telegram's HTML subset: `<b>`, `<i>`, `<u>`,
+`<s>`, `<code>`, `<pre>`, `<a href="…">`, `<blockquote>`, and escape every
+`<`, `>` and `&` in your own data (`html.escape(value, quote=False)`).
+Newlines are kept; there is no `<br>` or `<p>`. A `<pre>` block is
+monospace, which is the only way to get aligned columns:
+
+```json
+{"text": "<b>Largest holdings</b>\n<pre>TSM   9%  -1.38%\nDELL  5%  +0.33%</pre>", "format": "html"}
+```
+
+Phones show about 35 monospace characters per line before a `<pre>` row
+wraps, so keep table rows short.
+
+What the hub guarantees:
+- The `App:` label it puts in front of reports and `/notify` text is escaped.
+- Text over the limit is turned into plain text before it is cut, never cut
+  mid-tag.
+- If Telegram rejects the HTML, the same message is resent as plain text
+  (tags removed, entities decoded), so a markup bug loses formatting, not
+  the message.
+- Channels without rich text (the old `/handle` HTTP path) get plain text.
 
 ### Errors
 
@@ -238,6 +269,7 @@ Content-Type: application/json
 ```
 
 - `priority`: `normal` (may be batched or held during quiet hours) or `high` (sent now).
+- `format`: optional, `"plain"` or `"html"`, as in section 5.
 - `dedup_key`: the hub drops a repeat key within 24 h, as a safety net. Still de-dupe in the app.
 - Responses: `202` accepted, `401` bad token, `429` rate-limited (default 30/hour per app).
 - Write a small notifier interface in the app, `Notifier.send(...)`, with a

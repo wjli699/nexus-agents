@@ -21,7 +21,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import apps, hubctx, slash
+from .. import apps, hubctx, richtext, slash
 from ..adapter import Reply, validate_buttons
 from ..buttons import render_keyboard
 from ..notify import DEDUP_WINDOW, RATE_WINDOW, NotifyRecord, _utcnow
@@ -40,6 +40,7 @@ class NotifyIn(BaseModel):
     priority: Literal["high", "normal"] = "normal"
     dedup_key: Optional[str] = Field(default=None, max_length=200)
     buttons: list = Field(default_factory=list)
+    format: Optional[str] = None  # "plain" (default) | "html", contract C1
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -83,7 +84,12 @@ async def notify(body: NotifyIn, authorization: Optional[str] = Header(default=N
         rec.buttons = len(buttons)
         markup = await render_keyboard(Reply(body.text, buttons, app=body.app), ctx.buttons)
         try:
-            await ctx.notifier.send(f"{entry.display_name}: {body.text}", markup)
+            fmt = richtext.parse_format(body.format)
+            if fmt == richtext.HTML:
+                await ctx.notifier.send(f"{richtext.escape(entry.display_name)}: {body.text}",
+                                        markup, parse_mode=richtext.parse_mode(fmt))
+            else:
+                await ctx.notifier.send(f"{entry.display_name}: {body.text}", markup)
         except Exception as exc:  # noqa: BLE001 - report, don't 500
             rec.status, rec.error = "failed", f"{type(exc).__name__}: {exc}"[:300]
             await ctx.notify_log.record(rec)

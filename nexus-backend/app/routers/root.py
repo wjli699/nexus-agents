@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from .. import dispatch
+from .. import dispatch, richtext
 from ..adapter import Caller
 from .. import router as agent_router
 from ..config import get_settings
@@ -55,7 +55,7 @@ async def handle(req: MessageRequest) -> TextResponse:
     _check_owner(req.user_id)
     reply = await dispatch.process_message(
         req.message, Caller(user=str(req.user_id or 0), channel="telegram"))
-    text = reply.text
+    text = richtext.to_plain(reply.text, reply.format)  # n8n sends plain text only
     if reply.confirm:
         # n8n replies with text only; buttons need the native gateway (M4).
         text += "\n\n(Confirming needs Telegram buttons: native gateway, ROADMAP M4.)"

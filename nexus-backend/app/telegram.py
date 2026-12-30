@@ -10,8 +10,10 @@ we don't own should never even get a reply, so private-chat + owner-id are
 checked before any agent logic runs (same fail-closed policy as `/handle`,
 applied one layer up). Only the sender id is ever logged, never message text.
 
-Replies are plain text (no parse_mode): agent and app text is written for
-humans, and a stray "<" or "&" must not make Telegram reject the message.
+Replies are plain text (no parse_mode) unless an app marks its text
+`format: html` (contract C1, app/richtext.py): a stray "<" or "&" in plain
+text must not make Telegram reject the message. If Telegram rejects an
+app's HTML, the message is resent as plain text.
 
 Inline buttons (ROADMAP H2): a Reply's buttons are rendered by
 app/buttons.py, which stores the action server-side; a tap arrives here as
@@ -30,7 +32,7 @@ import httpx
 
 from datetime import date
 
-from . import apps, buttons, dispatch, hubctx
+from . import apps, buttons, dispatch, hubctx, richtext
 from .notify import SEND_RETRY_DELAYS, post_telegram
 from .adapter import Caller, Reply
 
@@ -80,13 +82,14 @@ class TelegramGateway:
         reply_markup: Optional[dict] = None,
         parse_mode: Optional[str] = None,
     ) -> None:
-        payload: dict = {"chat_id": chat_id, "text": _clip(text)}
+        text, parse_mode = _fit(text, parse_mode)
+        payload: dict = {"chat_id": chat_id, "text": text}
         if parse_mode:
             payload["parse_mode"] = parse_mode
         if reply_markup:
             payload["reply_markup"] = reply_markup
         url = self._url("sendMessage")
-        resp = await post_telegram(self._client, url, payload, self._retry_delays)
+        resp = await self._post_with_plain_fallback(url, payload, text)
         if resp.status_code == 400 and reply_markup:
             # One bad button (e.g. a localhost URL) fails the whole message.
             log.warning("sendMessage rejected the keyboard, resending without it")
@@ -97,7 +100,19 @@ class TelegramGateway:
 
     async def send_reply(self, chat_id: int, reply: Reply) -> None:
         markup = await buttons.render_keyboard(reply, hubctx.get().buttons)
-        await self.send_message(chat_id, reply.text, markup)
+        await self.send_message(chat_id, reply.text, markup,
+                                parse_mode=richtext.parse_mode(reply.format))
+
+    async def _post_with_plain_fallback(self, url: str, payload: dict, text: str):
+        resp = await post_telegram(self._client, url, payload, self._retry_delays)
+        if resp.status_code == 400 and payload.get("parse_mode"):
+            # Telegram couldn't parse the app's HTML: deliver it as plain text.
+            log.warning("telegram rejected %s text, resending as plain: %s",
+                        payload["parse_mode"], resp.text[:200])
+            payload.pop("parse_mode")
+            payload["text"] = _clip(richtext.to_plain(text))
+            resp = await post_telegram(self._client, url, payload, self._retry_delays)
+        return resp
 
     async def edit_message(
         self,
@@ -105,16 +120,19 @@ class TelegramGateway:
         message_id: int,
         text: str,
         reply_markup: Optional[dict] = None,
+        parse_mode: Optional[str] = None,
     ) -> None:
+        text, parse_mode = _fit(text, parse_mode)
         payload: dict = {
             "chat_id": chat_id,
             "message_id": message_id,
-            "text": _clip(text),
+            "text": text,
         }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
         if reply_markup:
             payload["reply_markup"] = reply_markup
-        resp = await post_telegram(self._client, self._url("editMessageText"), payload,
-                                   self._retry_delays)
+        resp = await self._post_with_plain_fallback(self._url("editMessageText"), payload, text)
         if resp.status_code != 200:
             log.warning("editMessageText failed: %s %s", resp.status_code, resp.text)
 
@@ -196,13 +214,17 @@ class TelegramGateway:
             data, apps.get_instance() or apps.Registry([]), hubctx.get().buttons,
             Caller(user=str(user_id), channel="telegram"), date.today(),
         )
+        # Telegram hands back the original as plain text (formatting dropped).
         original = message.get("text") or ""
         room = _MAX_LEN - len(result.text) - 4
         if len(original) > room:  # keep the result whole; trim the original
             original = original[: max(room - 1, 0)] + "…"
+        if result.format == richtext.HTML:
+            original = richtext.escape(original)
         text = f"{original}\n\n→ {result.text}" if original else result.text
         markup = await buttons.render_keyboard(result, hubctx.get().buttons)
-        await self.edit_message(chat_id, message.get("message_id"), text, markup)
+        await self.edit_message(chat_id, message.get("message_id"), text, markup,
+                                parse_mode=richtext.parse_mode(result.format))
 
     async def run(self) -> None:
         await self._delete_webhook()
@@ -235,6 +257,13 @@ class TelegramGateway:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+def _fit(text: str, parse_mode: Optional[str]) -> tuple[str, Optional[str]]:
+    """Clip to Telegram's limit; overlong HTML goes plain so no tag is cut."""
+    if parse_mode and len(text) > _MAX_LEN:
+        return _clip(richtext.to_plain(text)), None
+    return _clip(text), parse_mode
 
 
 def _clip(text: str) -> str:

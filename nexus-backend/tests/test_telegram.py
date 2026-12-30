@@ -289,3 +289,72 @@ def test_notifier_raises_when_telegram_stays_unreachable():
                                 retry_delays=(0,))
     with pytest.raises(httpx.ConnectError):
         asyncio.run(n.send("hello"))
+
+
+# --- contract C1: format: html ---------------------------------------------
+
+class RejectHtmlClient(FakeClient):
+    """Telegram answering 400 "can't parse entities" to any parse_mode."""
+
+    async def post(self, url, **kwargs):
+        kwargs = {**kwargs, "json": dict(kwargs["json"])}  # snapshot: the caller mutates it
+        self.calls.append(("post", url, kwargs))
+        if kwargs["json"].get("parse_mode"):
+            return FakeResponse(400, {"description": "can't parse entities"})
+        return FakeResponse()
+
+
+def test_html_reply_is_sent_with_parse_mode(gateway):
+    asyncio.run(gateway.send_reply(1, Reply("<b>MU</b>", format="html")))
+    assert gateway._client.calls[0][2]["json"]["parse_mode"] == "HTML"
+
+
+def test_plain_reply_has_no_parse_mode(gateway):
+    asyncio.run(gateway.send_reply(1, Reply("<b>MU</b>")))
+    assert "parse_mode" not in gateway._client.calls[0][2]["json"]
+
+
+def test_rejected_html_is_resent_as_plain(gateway):
+    gateway._client = RejectHtmlClient()
+    asyncio.run(gateway.send_reply(1, Reply("<b>MU</b> &amp; <i>more", format="html")))
+    first, second = (c[2]["json"] for c in gateway._client.calls)
+    assert first["parse_mode"] == "HTML"
+    assert "parse_mode" not in second and second["text"] == "MU & more"
+
+
+def test_overlong_html_goes_plain_instead_of_cutting_a_tag(gateway):
+    asyncio.run(gateway.send_message(1, "<b>" + "x" * 5000 + "</b>", parse_mode="HTML"))
+    sent = gateway._client.calls[0][2]["json"]
+    assert "parse_mode" not in sent and "<" not in sent["text"]
+
+
+def test_button_result_in_html_escapes_the_original(monkeypatch, gateway):
+    async def fake_press(*a, **kw):
+        return Reply("<b>Done</b>", format="html")
+
+    async def no_keyboard(reply, store):
+        return None
+
+    monkeypatch.setattr(telegram.buttons, "press", fake_press)
+    monkeypatch.setattr(telegram.buttons, "render_keyboard", no_keyboard)
+    monkeypatch.setattr(telegram.hubctx, "get", lambda: type("C", (), {"buttons": None})())
+    asyncio.run(gateway._on_button(1, {"message_id": 9, "text": "AT&T <30"}, "b:x", 111))
+    sent = gateway._client.calls[0][2]["json"]
+    assert sent["text"] == "AT&amp;T &lt;30\n\n→ <b>Done</b>" and sent["parse_mode"] == "HTML"
+
+
+def test_notifier_resends_rejected_html_as_plain():
+    bodies = []
+
+    def handler(request):
+        import json
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("parse_mode"):
+            return httpx.Response(400, json={"description": "can't parse entities"})
+        return httpx.Response(200, json={"ok": True})
+
+    n = notify.TelegramNotifier("TOKEN", 111, transport=httpx.MockTransport(handler),
+                                retry_delays=(0,))
+    asyncio.run(n.send("<b>Close</b> &amp;", parse_mode="HTML"))
+    assert bodies[1] == {"chat_id": 111, "text": "Close &"}
