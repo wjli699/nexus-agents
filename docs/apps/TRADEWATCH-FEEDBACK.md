@@ -31,10 +31,15 @@ Largest holdings:
 • SKHY  3%  −3.58%
 ```
 
-Column padding only lines up in a monospace font. To get real columns,
-wrap the block in `<pre>` (or a Markdown code block); the hub would then
-need a `format` field. That is contract change C1 below, so plain `•`
-lines come first.
+Column padding only lines up in a monospace font. Since 2026-12-29 the
+hub supports `"format": "html"` (contract C1, guide section 5), so the
+list can be a `<pre>` block with real columns:
+
+```json
+{"text": "<b>Portfolio</b> $743,137 · today −$4,488 (−0.60%)\n...\n<b>Largest holdings</b>\n<pre>TSM   9%  −1.38%\nDELL  5%  +0.33%</pre>", "format": "html"}
+```
+
+Escape symbols and any other data with `html.escape(value, quote=False)`.
 
 Same for `/movers`, `/signals`, `/suggestions`: one bullet each, with a
 blank line between the header and the list. In `/suggestions`, split the
@@ -80,8 +85,8 @@ Not held: keep `Not held.` after the price line.
   labels it (the daily summary currently reads "Trade Watch: Trade Watch · …").
 - Document the extra `/notify` responses in Trade Watch's integration notes.
 
-## Contract change proposal
+## Contract change C1: built 2026-12-29
 
-- **C1 `format`**: optional `"format": "plain" | "html"` on a command
-  reply. With `html` the hub sends Telegram `parse_mode=HTML`, so apps can
-  use `<b>` and `<pre>` for aligned tables. Not built; needs approval.
+Optional `"format": "plain" | "html"` on command replies, previews,
+reports and `/notify`. With `html` the hub sends Telegram
+`parse_mode=HTML`. Rules and guarantees: guide section 5, "Text format".

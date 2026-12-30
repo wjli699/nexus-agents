@@ -19,6 +19,7 @@ from urllib.parse import quote
 
 import httpx
 
+from . import richtext
 from .apps import AppEntry, Registry
 from .manifest import BODY_METHODS, Command, Manifest
 
@@ -45,6 +46,7 @@ class Reply:
     app: Optional[str] = None  # which app the command buttons belong to
     # Set for a confirm preview: the command + args the Confirm button runs.
     confirm: Optional[tuple[str, dict]] = None
+    format: str = richtext.PLAIN  # "plain" | "html" (contract C1, app/richtext.py)
 
 
 @dataclass(frozen=True)
@@ -164,11 +166,8 @@ async def call_command(
         log.warning("%s.%s returned a non-contract response", entry.name, cmd.name)
         return Reply(f"{entry.display_name} sent a response I couldn't read.")
     buttons = validate_buttons(entry.manifest, body.get("buttons")) if entry.manifest else []
-    return Reply(
-        text=_truncate(text),
-        buttons=buttons,
-        app=entry.name,
-    )
+    text, fmt = richtext.fit(text, richtext.parse_format(body.get("format")), MAX_TEXT)
+    return Reply(text=text, buttons=buttons, app=entry.name, format=fmt)
 
 
 async def preview_command(
@@ -181,12 +180,14 @@ async def preview_command(
     if resp.status_code >= 400:
         return _error_reply(entry, resp)
     try:
-        preview = resp.json()["preview"]
+        body = resp.json()
+        preview = body["preview"]
         if not isinstance(preview, str) or not preview.strip():
             raise ValueError
     except (ValueError, KeyError, TypeError):
         return Reply(f"{entry.display_name} sent a preview I couldn't read.")
-    return Reply(text=_truncate(preview), app=entry.name, confirm=(cmd.name, args))
+    preview, fmt = richtext.fit(preview, richtext.parse_format(body.get("format")), MAX_TEXT)
+    return Reply(text=preview, app=entry.name, confirm=(cmd.name, args), format=fmt)
 
 
 async def run(

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -146,12 +147,14 @@ def hub(fake):
 class RecordingNotifier:
     def __init__(self, fail=False):
         self.sent: list[tuple[str, dict | None]] = []
+        self.modes: list[str | None] = []
         self.fail = fail
 
-    async def send(self, text, reply_markup=None):
+    async def send(self, text, reply_markup=None, parse_mode=None):
         if self.fail:
             raise RuntimeError("telegram down")
         self.sent.append((text, reply_markup))
+        self.modes.append(parse_mode)
 
 
 def _llm(monkeypatch, route: str, command: dict | None = None):
@@ -737,3 +740,53 @@ def test_apps_endpoint_and_reload(hub, tmp_path):
 def test_handle_returns_app_reply_text(hub, no_llm):
     r = TestClient(hub_app).post("/handle", json={"message": "/quote nvda"})
     assert r.json() == {"text": "NVDA $100 (+1.0%)"}
+
+
+# --- contract C1: format: html ---------------------------------------------
+
+def _html_reply(fake, body):
+    fake.overrides[("fakeapp", "/api/portfolio/summary")] = lambda r: httpx.Response(200, json=body)
+
+
+def test_command_reply_format_html_is_kept(hub, fake, no_llm):
+    _html_reply(fake, {"text": "<b>Portfolio</b>\n<pre>TSM  9%</pre>", "format": "html"})
+    reply = _run(dispatch.process_message("/fakeapp:portfolio", CALLER))
+    assert reply.format == "html" and reply.text.startswith("<b>Portfolio</b>")
+
+
+@pytest.mark.parametrize("fmt", [None, "markdown", "HTML"])
+def test_command_reply_without_valid_format_is_plain(hub, fake, no_llm, fmt):
+    _html_reply(fake, {"text": "<b>x</b>", "format": fmt})
+    reply = _run(dispatch.process_message("/fakeapp:portfolio", CALLER))
+    assert reply.format == "plain" and reply.text == "<b>x</b>"
+
+
+def test_handle_endpoint_strips_html_for_n8n(hub, fake, no_llm, monkeypatch):
+    _html_reply(fake, {"text": "<b>Portfolio</b> &amp; more", "format": "html"})
+    r = TestClient(hub_app).post("/handle", json={"message": "/fakeapp:portfolio"})
+    assert r.json()["text"] == "Portfolio & more"
+
+
+def test_notify_html_escapes_the_hub_label(hub):
+    reg, ctx = hub
+    entry = reg.get("fakeapp")
+    entry.manifest = dataclasses.replace(entry.manifest, display_name="Fake & App")
+    r = _notify(TestClient(hub_app), text="<b>BUY</b> AMD", format="html")
+    assert r.status_code == 202
+    assert ctx.notifier.sent[-1][0] == "Fake &amp; App: <b>BUY</b> AMD"
+    assert ctx.notifier.modes[-1] == "HTML"
+
+
+def test_notify_plain_by_default(hub):
+    _, ctx = hub
+    _notify(TestClient(hub_app), text="a < b")
+    assert ctx.notifier.sent[-1][0] == "Fake App: a < b" and ctx.notifier.modes[-1] is None
+
+
+def test_app_report_html_is_sent_as_html(hub, fake):
+    fake.overrides[("fakeapp", "/api/reports/daily")] = lambda r: httpx.Response(
+        200, json={"alert": True, "text": "<b>Close</b>", "format": "html"})
+    notifier = RecordingNotifier()
+    job = _report_job()
+    _run(scheduler.Scheduler([job], notifier).run_job(job))
+    assert notifier.sent[0][0] == "Fake App: <b>Close</b>" and notifier.modes[0] == "HTML"

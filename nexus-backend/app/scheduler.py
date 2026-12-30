@@ -41,6 +41,7 @@ import httpx
 import yaml
 from croniter import croniter
 
+from . import richtext
 from .notify import Notifier
 
 log = logging.getLogger(__name__)
@@ -97,7 +98,10 @@ def _app_report_target(app_name: str, report: str) -> TargetFn:
         if isinstance(data, dict) and data.get("alert") is True:
             text = data.get("text")
             if isinstance(text, str) and text.strip():  # else _validate_report rejects it
-                data["text"] = f"{entry.display_name}: {text}"
+                fmt = richtext.parse_format(data.get("format"))
+                label = entry.display_name if fmt == richtext.PLAIN else richtext.escape(
+                    entry.display_name)
+                data["text"] = f"{label}: {text}"
             if data.get("buttons"):
                 data["reply_markup"] = await render_keyboard(
                     Reply(data["text"], data["buttons"], app=app_name), hubctx.get().buttons)
@@ -296,7 +300,10 @@ class Scheduler:
             alert, text = _validate_report(report)
             if alert:
                 markup = report.get("reply_markup")
-                if markup:
+                mode = richtext.parse_mode(richtext.parse_format(report.get("format")))
+                if mode:
+                    await self._notifier.send(text, markup, parse_mode=mode)
+                elif markup:
                     await self._notifier.send(text, markup)
                 else:
                     await self._notifier.send(text)
