@@ -23,20 +23,27 @@ Portfolio $743,137 · today −$4,488 (−0.60%)
 Stocks $315,188 (42%) · cash $427,948
 Unrealized −$27,391 (−8.00%) on cost $342,579
 
-Largest holdings:
+Holdings (14):
 • TSM   9%  −1.38%
 • DELL  5%  +0.33%
 • MU    4%  −4.32%
 • SOXX  4%  −1.98%
 • SKHY  3%  −3.58%
+  … every holding, largest first
 ```
+
+List **all** holdings, not just the top 5 (owner request, 2026-12-29).
+14 rows of ~25 characters is about 400 characters, far under Telegram's
+4096 limit. Only past ~80 holdings would it need to stop at the top N
+and end with "… and N more". Update the `portfolio` command description
+in the manifest to match ("…, every holding").
 
 Column padding only lines up in a monospace font. Since 2026-12-29 the
 hub supports `"format": "html"` (contract C1, guide section 5), so the
 list can be a `<pre>` block with real columns:
 
 ```json
-{"text": "<b>Portfolio</b> $743,137 · today −$4,488 (−0.60%)\n...\n<b>Largest holdings</b>\n<pre>TSM   9%  −1.38%\nDELL  5%  +0.33%</pre>", "format": "html"}
+{"text": "<b>Portfolio</b> $743,137 · today −$4,488 (−0.60%)\n...\n<b>Holdings (14)</b>\n<pre>TSM   9%  −1.38%\nDELL  5%  +0.33%</pre>", "format": "html"}
 ```
 
 Escape symbols and any other data with `html.escape(value, quote=False)`.
